@@ -15,7 +15,14 @@ AGENTS.md (imported above) is managed by `next dev`; project rules go in this fi
 
 ## Map
 
-- `app/page.tsx`: about 5,000 lines holding the map, routing engine, lore/track tables and all UI. Grep for a symbol and read that range, never the whole file. Put new code in `components/` or `lib/` and make targeted edits here.
+- `app/page.tsx`: state and wiring. Supabase fetch, Realtime, tour restore, filters, selected pin, tour stops, camera moves
+- `components/TourBusTray.tsx`: Era Time-Machine, Smart Builder, itinerary, exports. Owns the Spotify and builder state, so keep it mounted when collapsed. About 1,700 lines: grep for a symbol and read that range
+- `components/PinDrawer.tsx`: landmark details and the 30s audio player. Keep it mounted with no pin selected so closing it stops the audio
+- `components/MapCanvas.tsx`: map, clusters, spiderfying, route line, markers
+- `components/TopBar.tsx`: search/fly bar, artist and category filters
+- `lib/pinData.ts`: supplemental pins, iTunes fallback, lore/track tables, row normalization
+- `lib/routing.ts`: distance, taste scoring, itinerary engine, GPS request, Google Maps URLs
+- `lib/types.ts`: shared interfaces and constants
 - `app/api/spotify/*/route.ts`: `login`, `callback`, `profile-taste`, `playlist-tracks`, `export-playlist`
 - `app/admin-triage/page.tsx`: review queue that moves `pending_pins` rows to `pins`
 - `utils/supabase.js`: the shared client

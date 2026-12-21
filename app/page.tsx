@@ -54,6 +54,22 @@ interface ViewportBounds {
   west: number;
 }
 
+interface SpotifyExportTrackPayload {
+  artist: string;
+  song: string;
+}
+
+interface SpotifyExportApiResponse {
+  success?: boolean;
+  playlistUrl?: string;
+  playlistName?: string;
+  matchedCount?: number;
+  totalRequested?: number;
+  error?: string;
+}
+
+const TOUR_STORAGE_KEY = 'versemap_tour_bus_ids';
+
 const INITIAL_MAP_VIEW = {
   latitude: 40.0,
   longitude: -30.0,
@@ -298,10 +314,15 @@ const SUPPLEMENTAL_VERIFIED_PINS: NormalizedPin[] = [
   },
 ];
 
-async function fetchItunesFallback(artist: string, song: string): Promise<{ img: string | null; audio: string | null }> {
+async function fetchItunesFallback(
+  artist: string,
+  song: string
+): Promise<{ img: string | null; audio: string | null }> {
   try {
     const query = encodeURIComponent(`${artist} ${song}`);
-    const res = await fetch(`https://itunes.apple.com/search?term=${query}&media=music&entity=song&limit=5`);
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${query}&media=music&entity=song&limit=5`
+    );
     if (res.ok) {
       const json = await res.json();
       const results = json.results || [];
@@ -342,7 +363,11 @@ function getHaversineDistanceKm(
   return earthRadiusKm * c;
 }
 
-function projectToWorldPixels(lat: number, lng: number, zoom: number): { x: number; y: number } {
+function projectToWorldPixels(
+  lat: number,
+  lng: number,
+  zoom: number
+): { x: number; y: number } {
   const worldSize = 512 * Math.pow(2, Math.floor(zoom));
   const x = ((lng + 180) / 360) * worldSize;
   const sinLat = Math.sin((lat * Math.PI) / 180);
@@ -416,7 +441,11 @@ function calculateTotalRouteDistanceKm(stops: NormalizedPin[]): number {
   return total;
 }
 
-function normalizeAndFixCategory(title: string, rawCategory: string, artist: string): string {
+function normalizeAndFixCategory(
+  title: string,
+  rawCategory: string,
+  artist: string
+): string {
   const lowerTitle = title.toLowerCase();
   const upperCat = (rawCategory || '').toUpperCase();
 
@@ -570,8 +599,6 @@ function resolvePinTrack(pin: NormalizedPin): SongResolution {
   const text = `${pin.title} ${pin.songOrAlbum} ${pin.lyricOrContext}`.toLowerCase();
   const artistLower = pin.artist.toLowerCase();
 
-  // Notice all Wikipedia /en/ (fair use) images have been stripped out below 
-  // so they don't break and instead immediately fetch valid iTunes URLs on map load.
   if (/giant'?s causeway|houses of the holy/i.test(text)) {
     return {
       artist: 'Led Zeppelin',
@@ -1032,6 +1059,17 @@ function resolvePinTrack(pin: NormalizedPin): SongResolution {
     };
   }
 
+  // Preserve database artist & song for newly harvested pins (e.g. Fleetwood Mac, Tom Petty)
+  if (pin.songOrAlbum && pin.songOrAlbum.trim() !== '') {
+    return {
+      artist: pin.artist,
+      song: pin.songOrAlbum,
+      exactVerseTimestamp: '0:00 (Featured Track)',
+      exactVerseSeconds: 0,
+      previewSeekSeconds: 0,
+    };
+  }
+
   if (artistLower.includes('dylan')) {
     return {
       artist: 'Bob Dylan',
@@ -1072,13 +1110,23 @@ function resolvePinTrack(pin: NormalizedPin): SongResolution {
       wikiSlug: 'Eagles_(band)',
     };
   }
+  if (artistLower.includes('floyd')) {
+    return {
+      artist: 'Pink Floyd',
+      song: 'Wish You Were Here',
+      exactVerseTimestamp: '1:18 (Opening Verse)',
+      exactVerseSeconds: 78,
+      previewSeekSeconds: 5,
+      wikiSlug: 'Pink_Floyd',
+    };
+  }
+
   return {
-    artist: 'Pink Floyd',
-    song: 'Wish You Were Here',
-    exactVerseTimestamp: '1:18 (Opening Verse)',
-    exactVerseSeconds: 78,
-    previewSeekSeconds: 5,
-    wikiSlug: 'Pink_Floyd',
+    artist: pin.artist || 'Classic Rock Artist',
+    song: pin.songOrAlbum || pin.title,
+    exactVerseTimestamp: '0:00 (Featured Track)',
+    exactVerseSeconds: 0,
+    previewSeekSeconds: 0,
   };
 }
 
@@ -1110,6 +1158,7 @@ function normalizeDatabaseRow(row: any, fallbackIdx: number): NormalizedPin {
       'Verified historic music landmark and cultural touchstone.',
     songOrAlbum:
       row.song_title ??
+      row.song_or_album ??
       row.album_title ??
       row.source_work ??
       row.song ??
@@ -1159,7 +1208,11 @@ function getSurvivalBadge(siteStatus: string, businessStatus: string) {
       dot: '#10b981',
     };
   }
-  if (combined.includes('LANDMARK') || combined.includes('FACADE') || combined.includes('PRIVATE')) {
+  if (
+    combined.includes('LANDMARK') ||
+    combined.includes('FACADE') ||
+    combined.includes('PRIVATE')
+  ) {
     return {
       label: 'Facade Only / Landmark',
       subtext: siteStatus || businessStatus || 'LANDMARK_OR_PUBLIC',
@@ -1212,6 +1265,13 @@ export default function VerseMapPage() {
   const [isTourTrayOpen, setIsTourTrayOpen] = useState(false);
   const [isRouteOptimized, setIsRouteOptimized] = useState(false);
 
+  // --- SPOTIFY OAUTH & PLAYLIST EXPORT STATE ---
+  const [isSpotifyConnected, setIsSpotifyConnected] = useState(false);
+  const [isExportingPlaylist, setIsExportingPlaylist] = useState(false);
+  const [exportedPlaylistUrl, setExportedPlaylistUrl] = useState(null as string | null);
+  const [exportedPlaylistMeta, setExportedPlaylistMeta] = useState(null as string | null);
+  const [spotifyStatusError, setSpotifyStatusError] = useState(null as string | null);
+
   useEffect(function () {
     function handleResize() {
       setWindowWidth(window.innerWidth);
@@ -1221,6 +1281,47 @@ export default function VerseMapPage() {
     return function () {
       window.removeEventListener('resize', handleResize);
     };
+  }, []);
+
+  // --- CHECK SPOTIFY AUTH STATE ON LOAD ---
+  useEffect(function () {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const spotifyFlag = urlParams.get('spotify');
+      const spotifyErr = urlParams.get('spotify_error');
+
+      if (spotifyFlag === 'connected') {
+        setIsSpotifyConnected(true);
+        setIsTourTrayOpen(true);
+        try {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } catch (e) {
+          // Ignore history replace errors
+        }
+      }
+
+      if (spotifyErr) {
+        setSpotifyStatusError(`Spotify login failed (${spotifyErr}). Please try again.`);
+        setIsTourTrayOpen(true);
+      }
+
+      if (document.cookie.indexOf('spotify_connected=true') !== -1) {
+        setIsSpotifyConnected(true);
+      }
+    }
+
+    fetch('/api/spotify/export-playlist', { method: 'GET' })
+      .then(function (res) {
+        return res.json();
+      })
+      .then(function (data) {
+        if (data && data.authenticated) {
+          setIsSpotifyConnected(true);
+        }
+      })
+      .catch(function () {
+        // Ignore silent status check errors
+      });
   }, []);
 
   const isMobile = windowWidth < 768;
@@ -1259,7 +1360,8 @@ export default function VerseMapPage() {
           return normalizeDatabaseRow(row, idx);
         })
         .filter(function (p: NormalizedPin) {
-          if (Number.isNaN(p.lat) || Number.isNaN(p.lng) || p.lat === 0 || p.lng === 0) return false;
+          if (Number.isNaN(p.lat) || Number.isNaN(p.lng) || p.lat === 0 || p.lng === 0)
+            return false;
           if (/bourbon street/i.test(p.title)) return false;
           if (/jones st/i.test(p.title) && !/freewheelin/i.test(p.title)) return false;
           const key = `${p.artist.toLowerCase()}::${p.title.toLowerCase()}`;
@@ -1270,7 +1372,7 @@ export default function VerseMapPage() {
 
       const mergedPins = [...dbPins];
       const missingPins: NormalizedPin[] = [];
-      
+
       for (const sup of SUPPLEMENTAL_VERIFIED_PINS) {
         const alreadyExists = mergedPins.some(function (existing) {
           return Math.abs(existing.lat - sup.lat) < 0.002;
@@ -1278,7 +1380,6 @@ export default function VerseMapPage() {
         if (!alreadyExists) missingPins.push(sup);
       }
 
-      // Automatically hydrate any hardcoded pin missing its image or audio on initial load
       const hydratedSupplemental = await Promise.all(
         missingPins.map(async function (sup) {
           const resolved = resolvePinTrack(sup);
@@ -1286,9 +1387,9 @@ export default function VerseMapPage() {
           let finalAudio = sup.audio_preview_url || null;
 
           if (!finalImage || !finalAudio) {
-             const itunesData = await fetchItunesFallback(resolved.artist, resolved.song);
-             if (!finalImage) finalImage = itunesData.img;
-             if (!finalAudio) finalAudio = itunesData.audio;
+            const itunesData = await fetchItunesFallback(resolved.artist, resolved.song);
+            if (!finalImage) finalImage = itunesData.img;
+            if (!finalAudio) finalAudio = itunesData.audio;
           }
 
           return {
@@ -1304,9 +1405,37 @@ export default function VerseMapPage() {
           };
         })
       );
-      
+
       mergedPins.push(...hydratedSupplemental);
       setPins(mergedPins);
+
+      // Restore Tour Bus stops if returning from Spotify OAuth redirect
+      try {
+        const savedRaw = window.sessionStorage.getItem(TOUR_STORAGE_KEY);
+        if (savedRaw) {
+          const savedIds = JSON.parse(savedRaw);
+          if (Array.isArray(savedIds) && 0 < savedIds.length) {
+            const restoredStops: NormalizedPin[] = [];
+            for (let i = 0; i < savedIds.length; i = i + 1) {
+              const targetId = String(savedIds[i]);
+              const match = mergedPins.find(function (p) {
+                return String(p.id) === targetId;
+              });
+              if (match) {
+                restoredStops.push(match);
+              }
+            }
+            if (0 < restoredStops.length) {
+              setTourStops(restoredStops);
+              setIsTourTrayOpen(true);
+            }
+          }
+          window.sessionStorage.removeItem(TOUR_STORAGE_KEY);
+        }
+      } catch (e) {
+        // Ignore sessionStorage read errors
+      }
+
       setLoading(false);
     }
 
@@ -1415,6 +1544,78 @@ export default function VerseMapPage() {
         .catch(function () {
           setIsPlayingPreview(false);
         });
+    }
+  };
+
+  const handleConnectSpotify = function () {
+    try {
+      const stopIds = tourStops.map(function (stop) {
+        return String(stop.id);
+      });
+      if (0 < stopIds.length) {
+        window.sessionStorage.setItem(TOUR_STORAGE_KEY, JSON.stringify(stopIds));
+      }
+    } catch (e) {
+      // Ignore storage errors
+    }
+    window.location.href = '/api/spotify/login';
+  };
+
+  const handleExportSpotifyPlaylist = async function (routePins: NormalizedPin[]) {
+    if (routePins.length === 0) return;
+
+    setIsExportingPlaylist(true);
+    setSpotifyStatusError(null);
+    setExportedPlaylistUrl(null);
+    setExportedPlaylistMeta(null);
+
+    const tracksPayload: SpotifyExportTrackPayload[] = routePins
+      .map(function (pin: NormalizedPin) {
+        const rawSong = String(pin.songOrAlbum || pin.title || '').trim();
+        const rawArtist = String(pin.artist || '').trim();
+        return {
+          artist: rawArtist,
+          song: rawSong,
+        };
+      })
+      .filter(function (item: SpotifyExportTrackPayload) {
+        return Boolean(item.artist || item.song);
+      });
+
+    try {
+      const response = await fetch('/api/spotify/export-playlist', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          tracks: tracksPayload,
+        }),
+      });
+
+      const result = (await response.json()) as SpotifyExportApiResponse;
+
+      if (response.status === 401) {
+        setIsSpotifyConnected(false);
+        setSpotifyStatusError('Spotify session expired. Please click Connect Spotify.');
+        setIsExportingPlaylist(false);
+        return;
+      }
+
+      if (!response.ok || !result.success || !result.playlistUrl) {
+        setSpotifyStatusError(result.error || 'Failed to generate Spotify playlist.');
+        setIsExportingPlaylist(false);
+        return;
+      }
+
+      setExportedPlaylistUrl(result.playlistUrl);
+      setExportedPlaylistMeta(
+        `Added ${result.matchedCount} of ${result.totalRequested} stops to "${result.playlistName}"`
+      );
+      setIsExportingPlaylist(false);
+    } catch (err: any) {
+      setSpotifyStatusError('Network error while contacting Spotify export route.');
+      setIsExportingPlaylist(false);
     }
   };
 
@@ -1562,7 +1763,7 @@ export default function VerseMapPage() {
       });
 
       const result: NormalizedPin[] = [];
-      const addedIds = new Set<string>();
+      const addedIds = new Set();
 
       for (let i = 0; i < projectedList.length; i = i + 1) {
         const item = projectedList[i];
@@ -1683,9 +1884,16 @@ export default function VerseMapPage() {
     return index === -1 ? null : index + 1;
   };
 
+  const resetSpotifyExportFeedback = function () {
+    setExportedPlaylistUrl(null);
+    setExportedPlaylistMeta(null);
+    setSpotifyStatusError(null);
+  };
+
   const handleToggleTourStop = function (pin: NormalizedPin) {
     const exists = isPinInTour(pin.id);
     setIsRouteOptimized(false);
+    resetSpotifyExportFeedback();
     if (exists) {
       setTourStops(
         tourStops.filter(function (stop) {
@@ -1700,6 +1908,7 @@ export default function VerseMapPage() {
 
   const handleRemoveTourStop = function (pinId: string | number) {
     setIsRouteOptimized(false);
+    resetSpotifyExportFeedback();
     setTourStops(
       tourStops.filter(function (stop) {
         return String(stop.id) !== String(pinId);
@@ -1711,6 +1920,7 @@ export default function VerseMapPage() {
     setTourStops([]);
     setIsRouteOptimized(false);
     setIsTourTrayOpen(false);
+    resetSpotifyExportFeedback();
   };
 
   const handleOptimizeRoute = function () {
@@ -1911,7 +2121,9 @@ export default function VerseMapPage() {
 
   const buildGoogleMapsUrl = function (pin: NormalizedPin) {
     const baseUrl = `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}`;
-    return pin.placeId ? `${baseUrl}&query_place_id=${encodeURIComponent(pin.placeId)}` : baseUrl;
+    return pin.placeId
+      ? `${baseUrl}&query_place_id=${encodeURIComponent(pin.placeId)}`
+      : baseUrl;
   };
 
   const buildExactVerseUrl = function (pin: NormalizedPin) {
@@ -1926,6 +2138,7 @@ export default function VerseMapPage() {
 
   const isSelectedPinInTour = selectedPin ? isPinInTour(selectedPin.id) : false;
   const canOptimizeRoute = 2 <= tourStops.length;
+  const canExportSpotify = 0 < tourStops.length && !isExportingPlaylist;
 
   return (
     <div
@@ -2460,6 +2673,115 @@ export default function VerseMapPage() {
                     : '✨ Add 2+ Stops to Optimize Route'}
                 </button>
               )}
+
+              {/* SPOTIFY TOUR BUS PLAYLIST EXPORT SECTION */}
+              <div
+                style={{
+                  marginTop: 2,
+                  paddingTop: 10,
+                  borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                {!isSpotifyConnected ? (
+                  <button
+                    onClick={handleConnectSpotify}
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid #1db954',
+                      backgroundColor: 'rgba(29, 185, 84, 0.14)',
+                      color: '#1ed760',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                    }}
+                  >
+                    🎧 Connect Spotify to Export Playlist
+                  </button>
+                ) : (
+                  <button
+                    onClick={function () {
+                      handleExportSpotifyPlaylist(tourStops);
+                    }}
+                    disabled={!canExportSpotify}
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: canExportSpotify
+                        ? 'none'
+                        : '1px solid rgba(255, 255, 255, 0.1)',
+                      backgroundColor: canExportSpotify ? '#1db954' : '#27272a',
+                      color: canExportSpotify ? '#052e16' : '#71717a',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      cursor: canExportSpotify ? 'pointer' : 'not-allowed',
+                      textAlign: 'center',
+                      boxShadow: canExportSpotify
+                        ? '0 4px 14px rgba(29, 185, 84, 0.35)'
+                        : 'none',
+                    }}
+                  >
+                    {isExportingPlaylist
+                      ? 'Building Spotify Playlist...'
+                      : 0 < tourStops.length
+                      ? '🎵 Export Playlist to Spotify'
+                      : '🎵 Add 1+ Stops to Export to Spotify'}
+                  </button>
+                )}
+
+                {spotifyStatusError && (
+                  <div
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                      border: '1px solid rgba(239, 68, 68, 0.4)',
+                      color: '#fca5a5',
+                      fontSize: 11,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    ⚠️ {spotifyStatusError}
+                  </div>
+                )}
+
+                {exportedPlaylistUrl && (
+                  <div
+                    style={{
+                      padding: '9px 11px',
+                      borderRadius: 8,
+                      backgroundColor: 'rgba(29, 185, 84, 0.14)',
+                      border: '1px solid #1db954',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div style={{ fontSize: 11, color: '#bbf7d0', fontWeight: 600 }}>
+                      ✓ {exportedPlaylistMeta || 'Spotify Playlist Created!'}
+                    </div>
+                    <a
+                      href={exportedPlaylistUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 800,
+                        color: '#1ed760',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      Open Playlist in Spotify ↗
+                    </a>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

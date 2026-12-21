@@ -158,7 +158,7 @@ begin
   -- Categories, lowest priority first so the later updates win.
   update public.pins set category = 'LYRIC_MENTION'
   where title ~* 'delacroix|deep ellum|dealey plaza|grassy knoll|montague|penny lane|strawberry field|blackburn|albert hall|winslow|standin.*corner|ashtabula|bishopsgate'
-    and category not ilike '%MURAL%';
+    and category::text not ilike '%MURAL%';
   update public.pins set category = 'ALBUM_COVER'
   where title ~* 'giant''?s causeway|houses of the holy|freewheelin|physical graffiti|st\.?\s*mark|battersea|paramount ranch|bringing it all back home|gramercy|blonde on blonde|nashville skyline|wesley harding';
   update public.pins set category = 'TRIBUTE_MURAL'
@@ -167,29 +167,36 @@ begin
   where title ~* 'britannia row|headley grange|columbia records|studio a|olympic studios|trident studios|gaslight|bitter end|cafe wha|gerde|cavern club|troubadour|ufo club|roundhouse'
      or (title ~* 'abbey road' and coalesce(artist, artist_name) ilike '%floyd%');
 
-  -- The pins that were hardcoded in the frontend. Skipped when pins already has
-  -- the same artist + title, or the same song within 250 m (latitude and longitude).
-  -- lyric_quote gets the lore text too, which is where the previous frontend reads it.
-  insert into public.pins (
+  -- The pins that were hardcoded in the frontend. The staging table copies its column
+  -- types from pins, so enum columns such as category accept these values, and an
+  -- invalid value fails here and rolls everything back.
+  create temp table new_pins on commit drop as
+  select
     title, artist, category, lat, lng, site_status, business_status, lore, song_title,
     release_year, scene_tags, search_query,
-    exact_verse_timestamp, exact_verse_seconds, preview_seek_seconds, wiki_slug, lyric_quote
-  )
-  select v.*, v.lore
-  from (
-    values
+    exact_verse_timestamp, exact_verse_seconds, preview_seek_seconds, wiki_slug
+  from public.pins
+  with no data;
+
+  insert into new_pins values
       ('Bringing It All Back Home — Album Cover House', 'Bob Dylan', 'ALBUM_COVER', 42.0494, -74.1322, 'LANDMARK_OR_PRIVATE', 'HISTORIC_SITE', 'Shot by photographer Daniel Kramer at manager Albert Grossman’s stately home in Woodstock, NY. The staging surrounds Dylan and Grossman’s wife Sally with cultural artifacts—LP sleeves, magazines, and Dylan’s cat—marking the moment he plugged in and left acoustic orthodoxy behind.', 'Subterranean Homesick Blues', 1965, array['GREENWICH_VILLAGE']::text[], 'Upper Byrdcliffe Rd, Woodstock, NY', '0:06 (Opening Rapid-Fire Verse)', 6, 0, 'Bringing_It_All_Back_Home'),
       ('Highway 61 Revisited — Album Cover Steps (Gramercy Park)', 'Bob Dylan', 'ALBUM_COVER', 40.7376, -73.9875, 'LANDMARK_OR_PRIVATE', 'OPERATIONAL', 'Photographed by Daniel Kramer on the brownstone stoop of 4 Gramercy Park West in Manhattan. Dylan scowls into the lens wearing his blue Triumph motorcycle T-shirt while friend Bob Neuwirth stands out of focus behind him holding a camera.', 'Highway 61 Revisited', 1965, array['GREENWICH_VILLAGE']::text[], '4 Gramercy Park West, New York, NY', '0:12 (Siren Whistle & Opening Verse)', 12, 2, 'Highway_61_Revisited'),
       ('Blonde on Blonde — Album Cover Location (Meatpacking District)', 'Bob Dylan', 'ALBUM_COVER', 40.7421, -74.0079, 'INTACT_PUBLIC', 'OPERATIONAL', 'Jerry Schatzberg shot this famously blurred double-LP gatefold portrait outside a brick warehouse at West 14th Street and Ninth Avenue on a freezing February morning in 1966. Both Schatzberg and Dylan were shivering so hard in the wind that the resulting motion blur became rock history.', 'Visions of Johanna', 1966, array['GREENWICH_VILLAGE']::text[], 'W 14th St & 9th Ave, New York, NY', '0:18 (Opening Verse)', 18, 2, 'Blonde_on_Blonde'),
       ('John Wesley Harding — Album Cover Woods', 'Bob Dylan', 'ALBUM_COVER', 42.0409, -74.1182, 'LANDMARK_OR_PRIVATE', 'HISTORIC_SITE', 'Taken in the woods of Woodstock, NY after Dylan’s 1966 motorcycle crash forced him into seclusion. Photographer John Berg captured Dylan in a weathered coat flanked by visiting Bengali baul musicians Purna Das and Luxman Das alongside local carpenter Charlie Joy.', 'All Along the Watchtower', 1967, array['GREENWICH_VILLAGE']::text[], 'Woodstock, NY', '0:15 (Opening Verse)', 15, 0, 'John_Wesley_Harding'),
       ('Nashville Skyline — Album Cover Exterior (Columbia Studio B)', 'Bob Dylan', 'ALBUM_COVER', 36.1498, -86.7932, 'INTACT_PUBLIC', 'OPERATIONAL', 'Elliott Landy snapped Dylan smiling and tipping his hat outside Columbia’s Historic Studio B on Nashville’s Music Row in February 1969, signaling his warm country-crooner transformation and his historic duet sessions with Johnny Cash.', 'Lay Lady Lay', 1969, array[]::text[], '34 Music Square E, Nashville, TN', '0:16 (Opening Refrain)', 16, 0, 'Nashville_Skyline'),
       ('Ashtabula, Ohio ("You''re Gonna Make Me Lonesome When You Go")', 'Bob Dylan', 'LYRIC_MENTION', 41.865, -80.7898, 'INTACT_PUBLIC', 'OPERATIONAL', 'Immortalized on 1975’s Blood on the Tracks in "You’re Gonna Make Me Lonesome When You Go." Written as Dylan’s marriage was fracturing, the lyric nods to this Lake Erie port town in northeastern Ohio alongside Honolulu and San Francisco as places the narrator will look for his departing lover.', 'You''re Gonna Make Me Lonesome When You Go', 1975, array[]::text[], 'Ashtabula, OH', '1:45 (Honolulu, San Francisco & Ashtabula Verse)', 105, 4, null),
-      ('Bishopsgate, London ("Being for the Benefit of Mr. Kite!")', 'The Beatles', 'LYRIC_MENTION', 51.5165, -0.0803, 'INTACT_PUBLIC', 'OPERATIONAL', 'While filming a promotional clip in Kent in January 1967, John Lennon bought an 1843 Pablo Fanque circus poster at an antique shop. He adapted the poster’s billing—including the Hendersons’ somersaults promised at Bishopsgate—into the swirling carnival centerpiece of Sgt. Pepper.', 'Being for the Benefit of Mr. Kite!', 1967, array['SWINGING_LONDON']::text[], 'Bishopsgate, London, UK', '0:22 (Bishopsgate Verse)', 22, 0, null)
-  ) as v (
+      ('Bishopsgate, London ("Being for the Benefit of Mr. Kite!")', 'The Beatles', 'LYRIC_MENTION', 51.5165, -0.0803, 'INTACT_PUBLIC', 'OPERATIONAL', 'While filming a promotional clip in Kent in January 1967, John Lennon bought an 1843 Pablo Fanque circus poster at an antique shop. He adapted the poster’s billing—including the Hendersons’ somersaults promised at Bishopsgate—into the swirling carnival centerpiece of Sgt. Pepper.', 'Being for the Benefit of Mr. Kite!', 1967, array['SWINGING_LONDON']::text[], 'Bishopsgate, London, UK', '0:22 (Bishopsgate Verse)', 22, 0, null);
+
+  -- Skipped when pins already has the same artist + title, or the same song within
+  -- 250 m (latitude and longitude). lyric_quote gets the lore text too, which is
+  -- where the previous frontend reads it.
+  insert into public.pins (
     title, artist, category, lat, lng, site_status, business_status, lore, song_title,
     release_year, scene_tags, search_query,
-    exact_verse_timestamp, exact_verse_seconds, preview_seek_seconds, wiki_slug
+    exact_verse_timestamp, exact_verse_seconds, preview_seek_seconds, wiki_slug, lyric_quote
   )
+  select v.*, v.lore
+  from new_pins v
   where not exists (
     select 1 from public.pins p
     where (lower(trim(p.title)) = lower(v.title)

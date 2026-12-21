@@ -6,15 +6,9 @@ import MapCanvas from '../components/MapCanvas';
 import PinDrawer from '../components/PinDrawer';
 import TopBar from '../components/TopBar';
 import TourBusTray from '../components/TourBusTray';
-import {
-  SUPPLEMENTAL_VERIFIED_PINS,
-  fetchItunesFallback,
-  normalizeDatabaseRow,
-  resolvePinLore,
-  resolvePinTrack,
-} from '../lib/pinData';
+import { hydratePinMedia, isSamePin, normalizeDatabaseRow } from '../lib/pinData';
 import { ERA_PRESETS, TOUR_STORAGE_KEY } from '../lib/types';
-import type { NormalizedPin, SmartRouteSummary } from '../lib/types';
+import type { NormalizedPin, PinRow, SmartRouteSummary } from '../lib/types';
 import { supabase } from '../utils/supabase';
 
 export default function VerseMapPage() {
@@ -63,67 +57,25 @@ export default function VerseMapPage() {
   useEffect(function () {
     async function fetchPins() {
       setLoading(true);
-      const { data, error } = await supabase.from('pins').select('*');
+      const { data, error, status } = await supabase.from('pins').select('*');
 
       if (error) {
-        setErrorMsg(error.message);
+        setErrorMsg(`${error.message} (HTTP ${status}). Reload the page to try again.`);
         setLoading(false);
         return;
       }
 
-      const seenTitles = new Set<string>();
-      const dbPins: NormalizedPin[] = (data || [])
-        .map(function (row: any, idx: number) {
-          return normalizeDatabaseRow(row, idx);
-        })
-        .filter(function (p: NormalizedPin) {
-          if (Number.isNaN(p.lat) || Number.isNaN(p.lng) || p.lat === 0 || p.lng === 0)
-            return false;
-          if (/bourbon street/i.test(p.title)) return false;
-          if (/jones st/i.test(p.title) && !/freewheelin/i.test(p.title)) return false;
-          const key = `${p.artist.toLowerCase()}::${p.title.toLowerCase()}`;
-          if (seenTitles.has(key)) return false;
-          seenTitles.add(key);
-          return true;
-        });
-
-      const mergedPins = [...dbPins];
-      const missingPins: NormalizedPin[] = [];
-
-      for (const sup of SUPPLEMENTAL_VERIFIED_PINS) {
-        const alreadyExists = mergedPins.some(function (existing) {
-          return Math.abs(existing.lat - sup.lat) < 0.002;
-        });
-        if (!alreadyExists) missingPins.push(sup);
+      const dbPins: NormalizedPin[] = [];
+      for (const row of (data || []) as PinRow[]) {
+        const pin = normalizeDatabaseRow(row);
+        if (!pin.lat || !pin.lng) continue;
+        if (/bourbon street/i.test(pin.title)) continue;
+        if (/jones st/i.test(pin.title) && !/freewheelin/i.test(pin.title)) continue;
+        if (dbPins.some((existing) => isSamePin(existing, pin))) continue;
+        dbPins.push(pin);
       }
 
-      const hydratedSupplemental = await Promise.all(
-        missingPins.map(async function (sup) {
-          const resolved = resolvePinTrack(sup);
-          let finalImage = sup.image_url || resolved.defaultImageUrl || null;
-          let finalAudio = sup.audio_preview_url || null;
-
-          if (!finalImage || !finalAudio) {
-            const itunesData = await fetchItunesFallback(resolved.artist, resolved.song);
-            if (!finalImage) finalImage = itunesData.img;
-            if (!finalAudio) finalAudio = itunesData.audio;
-          }
-
-          return {
-            ...sup,
-            songOrAlbum: resolved.song,
-            lyricOrContext: resolvePinLore(sup),
-            image_url: finalImage,
-            audio_preview_url: finalAudio,
-            exactVerseTimestamp: resolved.exactVerseTimestamp,
-            exactVerseSeconds: resolved.exactVerseSeconds,
-            previewSeekSeconds: resolved.previewSeekSeconds,
-            wikiSlug: resolved.wikiSlug ?? sup.wikiSlug,
-          };
-        })
-      );
-
-      mergedPins.push(...hydratedSupplemental);
+      const mergedPins = await Promise.all(dbPins.map(hydratePinMedia));
       setPins(mergedPins);
 
       // Restore Tour Bus stops if returning from Spotify OAuth redirect
@@ -165,23 +117,15 @@ export default function VerseMapPage() {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'pins' },
-        function (payload: any) {
-          if (!payload || !payload.new) return;
-          const insertedPin = normalizeDatabaseRow(payload.new, Date.now());
-          if (
-            Number.isNaN(insertedPin.lat) ||
-            Number.isNaN(insertedPin.lng) ||
-            insertedPin.lat === 0 ||
-            insertedPin.lng === 0
-          ) {
-            return;
-          }
+        async function (payload) {
+          const insertedPin = normalizeDatabaseRow(payload.new as PinRow);
+          if (!insertedPin.lat || !insertedPin.lng) return;
+          const hydratedPin = await hydratePinMedia(insertedPin);
           setPins(function (prevPins) {
             const exists = prevPins.some(function (existing) {
-              return String(existing.id) === String(insertedPin.id);
+              return existing.id === hydratedPin.id || isSamePin(existing, hydratedPin);
             });
-            if (exists) return prevPins;
-            return [...prevPins, insertedPin];
+            return exists ? prevPins : [...prevPins, hydratedPin];
           });
         }
       )

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { getCategoryColor, resolvePinTrack } from '../lib/pinData';
+import { getCategoryColor } from '../lib/pinData';
 import { buildGoogleMapsUrl } from '../lib/routing';
 import type { NormalizedPin } from '../lib/types';
 
@@ -86,8 +86,7 @@ export default function PinDrawer({
         return;
       }
 
-      const target = resolvePinTrack(selectedPin);
-      setAudioTrackName(`${target.song} • ${target.artist}`);
+      setAudioTrackName(`${selectedPin.songOrAlbum} • ${selectedPin.artist}`);
       setAudioUrl(selectedPin.audio_preview_url || null);
     },
     [selectedPin]

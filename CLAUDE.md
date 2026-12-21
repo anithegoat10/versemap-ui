@@ -20,12 +20,16 @@ AGENTS.md (imported above) is managed by `next dev`; project rules go in this fi
 - `components/PinDrawer.tsx`: landmark details and the 30s audio player. Keep it mounted with no pin selected so closing it stops the audio
 - `components/MapCanvas.tsx`: map, clusters, spiderfying, route line, markers
 - `components/TopBar.tsx`: search/fly bar, artist and category filters
-- `lib/pinData.ts`: supplemental pins, iTunes fallback, lore/track tables, row normalization
+- `lib/pinData.ts`: row normalization, duplicate check, iTunes lookup for missing artwork or audio. Pins, lore and verse timings live in the Supabase `pins` table, not in code
 - `lib/routing.ts`: distance, taste scoring, itinerary engine, GPS request, Google Maps URLs
 - `lib/types.ts`: shared interfaces and constants
 - `app/api/spotify/*/route.ts`: `login`, `callback`, `profile-taste`, `playlist-tracks`, `export-playlist`
-- `app/admin-triage/page.tsx`: review queue that moves `pending_pins` rows to `pins`
-- `utils/supabase.js`: the shared client
+- `app/admin-triage/page.tsx`: login screen and review queue that moves `pending_pins` rows to `pins`
+- `app/api/admin/**`: `session` (login, logout), `pending-pins` (list), `pending-pins/[id]` (POST approves, DELETE rejects)
+- `lib/adminAuth.ts`: signed session cookie and `requireAdmin()`
+- `lib/supabaseAdmin.ts`: service role client, server only
+- `utils/supabase.js`: the browser client. It can only read `pins`
+- `supabase/migrations/`: SQL that Anirudh runs by hand in the Supabase SQL Editor
 
 ## Non-negotiable rules
 
@@ -45,6 +49,10 @@ AGENTS.md (imported above) is managed by `next dev`; project rules go in this fi
 - Wrap every Spotify, Supabase, iTunes, Genius and Geolocation call in `try/catch`, and show the HTTP status and a next step in the UI. No silent failures.
 - Modern ES6+ is fine everywhere. Older files avoid arrow functions for a reason that no longer applies.
 
+**Admin and database access**
+- Every `app/api/admin/**` handler except `session` starts with `requireAdmin()`.
+- RLS: `pins` is public read-only, `pending_pins` is service role only. Keep the anon SELECT grant and policy on `pins`, or Realtime silently stops.
+
 **Secrets**
 - Refer to environment variables by name only. Never print, request or commit values from `.env*`.
 
@@ -53,7 +61,7 @@ AGENTS.md (imported above) is managed by `next dev`; project rules go in this fi
 Never drop one of these silently. After refactoring code behind one, check that it still works; if one must go, ask first.
 
 - Realtime pins: Supabase `INSERT` subscription on `pins`
-- iTunes hydration of `SUPPLEMENTAL_VERIFIED_PINS`
+- iTunes hydration of pins missing artwork or audio (`hydratePinMedia`)
 - Clustering (`CLUSTER_MAX_ZOOM`) and spiderfying (`spiderfiedPins`)
 - 30s audio preview
 - Era Time-Machine (`ERA_PRESETS`)

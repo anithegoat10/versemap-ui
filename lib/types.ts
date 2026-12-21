@@ -23,15 +23,60 @@ export interface NormalizedPin {
   wikiSlug?: string;
 }
 
-export interface SongResolution {
+/** A row of the Supabase `pins` table, limited to the columns the app reads. */
+export interface PinRow {
+  id: string;
+  title: string | null;
+  artist: string | null;
+  /** Older rows name the artist, song and context here instead. */
+  artist_name: string | null;
+  song_or_album: string | null;
+  quote_or_context: string | null;
+  category: string | null;
+  lat: number | null;
+  lng: number | null;
+  google_place_id: string | null;
+  site_status: string | null;
+  business_status: string | null;
+  lyric_quote: string | null;
+  song_title: string | null;
+  release_year: number | null;
+  scene_tags: string[] | null;
+  search_query: string | null;
+  image_url: string | null;
+  audio_preview_url: string | null;
+  lore: string | null;
+  exact_verse_timestamp: string | null;
+  exact_verse_seconds: number | null;
+  preview_seek_seconds: number | null;
+  wiki_slug: string | null;
+}
+
+/** A row of `pending_pins` after server-side normalization. */
+export interface PendingPin {
+  id: number;
+  title: string;
   artist: string;
-  song: string;
-  album?: string;
-  exactVerseTimestamp: string;
-  exactVerseSeconds: number;
-  previewSeekSeconds: number;
-  wikiSlug?: string;
-  defaultImageUrl?: string;
+  category: string;
+  lat: number;
+  lng: number;
+  google_place_id: string;
+  site_status: string;
+  business_status: string;
+  lyric_quote: string;
+  song_title: string;
+  release_year: number | null;
+  scene_tags: string[];
+  search_query: string;
+  image_url: string | null;
+  audio_preview_url: string | null;
+  confidence_score: number;
+}
+
+export interface AdminApiResponse {
+  pins?: PendingPin[];
+  alreadyLive?: boolean;
+  error?: string;
 }
 
 export interface ViewportBounds {

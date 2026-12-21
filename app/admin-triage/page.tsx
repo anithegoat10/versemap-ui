@@ -1,28 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
-import { supabase } from '../../utils/supabase';
-
-interface PendingPin {
-  id: number | string;
-  title: string;
-  artist: string;
-  category: string;
-  lat: number;
-  lng: number;
-  google_place_id: string;
-  site_status: string;
-  business_status: string;
-  lyric_quote: string;
-  song_title: string;
-  release_year: number | null;
-  scene_tags: string[];
-  search_query: string;
-  image_url: string | null;
-  audio_preview_url: string | null;
-  confidence_score: number;
-  created_at?: string;
-}
+import { useEffect, useState, useMemo } from 'react';
+import type { FormEvent } from 'react';
+import type { AdminApiResponse, PendingPin } from '../../lib/types';
 
 interface ConfidenceStyle {
   label: string;
@@ -65,63 +45,89 @@ function getCategoryAccent(category: string): string {
   return '#f59e0b';
 }
 
-function normalizePendingRow(row: any, idx: number): PendingPin {
-  return {
-    id: row.id ?? idx,
-    title: String(row.title ?? 'Untitled Candidate').trim(),
-    artist: String(row.artist ?? 'Unknown Artist').trim(),
-    category: String(row.category ?? 'LYRIC_MENTION').trim(),
-    lat: Number(row.lat ?? 0),
-    lng: Number(row.lng ?? 0),
-    google_place_id: String(row.google_place_id ?? ''),
-    site_status: String(row.site_status ?? 'INTACT_PUBLIC'),
-    business_status: String(row.business_status ?? 'OPERATIONAL'),
-    lyric_quote: String(row.lyric_quote ?? 'No lore description provided.'),
-    song_title: String(row.song_title ?? ''),
-    release_year: row.release_year ? Number(row.release_year) : null,
-    scene_tags: Array.isArray(row.scene_tags) ? row.scene_tags : [],
-    search_query: String(row.search_query ?? ''),
-    image_url: row.image_url ? String(row.image_url) : null,
-    audio_preview_url: row.audio_preview_url ? String(row.audio_preview_url) : null,
-    confidence_score: Number(row.confidence_score ?? 5),
-    created_at: row.created_at ? String(row.created_at) : undefined,
-  };
+interface AdminResult extends AdminApiResponse {
+  status: number;
+}
+
+async function callAdmin(path: string, init?: RequestInit): Promise<AdminResult> {
+  try {
+    const res = await fetch(`/api/admin/${path}`, init);
+    const body: AdminApiResponse = await res.json().catch(() => ({}));
+    if (res.ok) return { ...body, status: res.status };
+    return { status: res.status, error: `${body.error ?? 'Request failed.'} (HTTP ${res.status})` };
+  } catch {
+    return { status: 0, error: 'Could not reach the server. Check your connection and try again.' };
+  }
 }
 
 export default function AdminTriagePage() {
+  const [auth, setAuth] = useState('CHECKING' as 'CHECKING' | 'SIGNED_OUT' | 'SIGNED_IN');
+  const [password, setPassword] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
   const [pendingPins, setPendingPins] = useState([] as PendingPin[]);
   const [loading, setLoading] = useState(true);
   const [errorBanner, setErrorBanner] = useState(null as string | null);
   const [statusMessage, setStatusMessage] = useState(null as string | null);
-  const [processingId, setProcessingId] = useState(null as number | string | null);
+  const [processingId, setProcessingId] = useState(null as number | null);
   const [filterMode, setFilterMode] = useState('ALL');
+
+  // Returns true on success. A 401 always sends the user back to the login screen.
+  const applyResult = function (result: AdminResult): boolean {
+    if (result.status === 401) {
+      setAuth('SIGNED_OUT');
+      setPendingPins([]);
+      return false;
+    }
+    if (result.error) {
+      setErrorBanner(result.error);
+      setAuth((prev) => (prev === 'CHECKING' ? 'SIGNED_OUT' : prev));
+      return false;
+    }
+    setAuth('SIGNED_IN');
+    return true;
+  };
 
   const fetchPendingQueue = async function () {
     setLoading(true);
     setErrorBanner(null);
-
-    const { data, error } = await supabase
-      .from('pending_pins')
-      .select('*')
-      .order('confidence_score', { ascending: false });
-
-    if (error) {
-      setErrorBanner(error.message);
-      setLoading(false);
-      return;
-    }
-
-    const normalizedList: PendingPin[] = (data || []).map(function (row: any, index: number) {
-      return normalizePendingRow(row, index);
-    });
-
-    setPendingPins(normalizedList);
+    const result = await callAdmin('pending-pins');
+    if (applyResult(result)) setPendingPins(result.pins ?? []);
     setLoading(false);
   };
 
   useEffect(function () {
     fetchPendingQueue();
   }, []);
+
+  const handleSignIn = async function (event: FormEvent) {
+    event.preventDefault();
+    setSigningIn(true);
+    setErrorBanner(null);
+    const result = await callAdmin('session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    if (result.error) {
+      setErrorBanner(result.error);
+    } else {
+      setPassword('');
+      await fetchPendingQueue();
+    }
+    setSigningIn(false);
+  };
+
+  const handleSignOut = async function () {
+    const result = await callAdmin('session', { method: 'DELETE' });
+    if (result.error) {
+      setErrorBanner(result.error);
+      return;
+    }
+    setPendingPins([]);
+    setStatusMessage(null);
+    setErrorBanner(null);
+    setAuth('SIGNED_OUT');
+  };
 
   const filteredList: PendingPin[] = useMemo(
     function () {
@@ -138,83 +144,92 @@ export default function AdminTriagePage() {
     [pendingPins, filterMode]
   );
 
-  const handleApprovePin = async function (pin: PendingPin) {
+  const handleReview = async function (pin: PendingPin, method: 'POST' | 'DELETE') {
     setProcessingId(pin.id);
     setErrorBanner(null);
     setStatusMessage(null);
 
-    const liveInsertPayload = {
-      title: pin.title,
-      artist: pin.artist,
-      category: pin.category,
-      lat: pin.lat,
-      lng: pin.lng,
-      google_place_id: pin.google_place_id,
-      site_status: pin.site_status,
-      business_status: pin.business_status,
-      lyric_quote: pin.lyric_quote,
-      song_title: pin.song_title,
-      release_year: pin.release_year,
-      scene_tags: pin.scene_tags,
-      search_query: pin.search_query,
-      image_url: pin.image_url,
-      audio_preview_url: pin.audio_preview_url,
-    };
-
-    const insertResult = await supabase.from('pins').insert(liveInsertPayload);
-
-    if (insertResult.error) {
-      setErrorBanner(`Approve Insert Failed: ${insertResult.error.message}`);
-      setProcessingId(null);
-      return;
+    const result = await callAdmin(`pending-pins/${pin.id}`, { method });
+    if (applyResult(result)) {
+      setPendingPins((prev) => prev.filter((item) => item.id !== pin.id));
+      if (method === 'DELETE') {
+        setStatusMessage(`Rejected and removed "${pin.title}" from the holding queue.`);
+      } else if (result.alreadyLive) {
+        setStatusMessage(`"${pin.title}" was already on the map, so it was only cleared from the queue.`);
+      } else {
+        setStatusMessage(`Approved "${pin.title}" (${pin.artist}) — now live on VerseMap!`);
+      }
     }
-
-    const deleteResult = await supabase
-      .from('pending_pins')
-      .delete()
-      .eq('id', pin.id);
-
-    if (deleteResult.error) {
-      setErrorBanner(`Approved to map, but queue cleanup failed: ${deleteResult.error.message}`);
-      setProcessingId(null);
-      return;
-    }
-
-    setPendingPins(function (prev) {
-      return prev.filter(function (item) {
-        return String(item.id) !== String(pin.id);
-      });
-    });
-
-    setStatusMessage(`Approved "${pin.title}" (${pin.artist}) — now live on VerseMap!`);
     setProcessingId(null);
   };
 
-  const handleRejectPin = async function (pin: PendingPin) {
-    setProcessingId(pin.id);
-    setErrorBanner(null);
-    setStatusMessage(null);
-
-    const deleteResult = await supabase
-      .from('pending_pins')
-      .delete()
-      .eq('id', pin.id);
-
-    if (deleteResult.error) {
-      setErrorBanner(`Reject Delete Failed: ${deleteResult.error.message}`);
-      setProcessingId(null);
-      return;
-    }
-
-    setPendingPins(function (prev) {
-      return prev.filter(function (item) {
-        return String(item.id) !== String(pin.id);
-      });
-    });
-
-    setStatusMessage(`Rejected and removed "${pin.title}" from the holding queue.`);
-    setProcessingId(null);
-  };
+  if (auth !== 'SIGNED_IN') {
+    return (
+      <main
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+          backgroundColor: '#09090b',
+          color: '#f4f4f5',
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+        }}
+      >
+        {auth === 'CHECKING' ? (
+          <p role="status">Loading…</p>
+        ) : (
+          <form
+            onSubmit={handleSignIn}
+            style={{ width: '100%', maxWidth: 340, display: 'grid', gap: 12 }}
+          >
+            <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>VerseMap Admin</h1>
+            <label htmlFor="admin-password" style={{ fontSize: 13, color: '#a1a1aa' }}>
+              Password
+            </label>
+            <input
+              id="admin-password"
+              type="password"
+              autoComplete="current-password"
+              required
+              autoFocus
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              style={{
+                padding: '11px 12px',
+                borderRadius: 8,
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                backgroundColor: '#18181b',
+                color: '#f4f4f5',
+                fontSize: 16,
+              }}
+            />
+            {errorBanner && (
+              <p role="alert" style={{ margin: 0, fontSize: 13, color: '#fca5a5' }}>
+                {errorBanner}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={signingIn}
+              style={{
+                padding: '11px 16px',
+                borderRadius: 8,
+                border: 'none',
+                backgroundColor: '#f59e0b',
+                color: '#09090b',
+                fontSize: 14,
+                fontWeight: 800,
+                cursor: signingIn ? 'wait' : 'pointer',
+              }}
+            >
+              {signingIn ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+        )}
+      </main>
+    );
+  }
 
   return (
     <div
@@ -297,6 +312,22 @@ export default function AdminTriagePage() {
             >
               🌍 Back to Live Map ↗
             </a>
+
+            <button
+              onClick={handleSignOut}
+              style={{
+                backgroundColor: 'transparent',
+                color: '#a1a1aa',
+                border: '1px solid rgba(255, 255, 255, 0.15)',
+                borderRadius: 8,
+                padding: '9px 14px',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Log out
+            </button>
           </div>
         </header>
 
@@ -449,7 +480,7 @@ export default function AdminTriagePage() {
             {filteredList.map(function (pin) {
               const badge = getConfidenceBadgeStyle(pin.confidence_score);
               const categoryColor = getCategoryAccent(pin.category);
-              const isBusy = processingId !== null && String(processingId) === String(pin.id);
+              const isBusy = processingId === pin.id;
               const verifyMapUrl = `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}`;
 
               return (
@@ -627,7 +658,7 @@ export default function AdminTriagePage() {
                   <div style={{ display: 'flex', gap: 10 }}>
                     <button
                       onClick={function () {
-                        handleApprovePin(pin);
+                        handleReview(pin, 'POST');
                       }}
                       disabled={isBusy}
                       style={{
@@ -647,7 +678,7 @@ export default function AdminTriagePage() {
 
                     <button
                       onClick={function () {
-                        handleRejectPin(pin);
+                        handleReview(pin, 'DELETE');
                       }}
                       disabled={isBusy}
                       style={{

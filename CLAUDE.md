@@ -1,0 +1,54 @@
+@AGENTS.md
+
+# VerseMap UI
+
+Music-geography map and Tour Bus planner. Next.js 16 App Router, strict TypeScript, Tailwind 4, `react-map-gl/mapbox`, Supabase, Spotify Web API. Pushing `main` deploys to Vercel production. The scraper lives in a separate repo, `versemap-pipeline`.
+
+AGENTS.md (imported above) is managed by `next dev`; project rules go in this file.
+
+## Commands
+
+- `npm run dev`, then open http://127.0.0.1:3000
+- `npx tsc --noEmit`: must pass before you call work done
+- `npx eslint <changed files>`: add no new errors; older files already have some
+- `npm run build`: run before merging to `main`. There is no test suite.
+
+## Map
+
+- `app/page.tsx`: about 5,000 lines holding the map, routing engine, lore/track tables and all UI. Grep for a symbol and read that range, never the whole file. Put new code in `components/` or `lib/` and make targeted edits here.
+- `app/api/spotify/*/route.ts`: `login`, `callback`, `profile-taste`, `playlist-tracks`, `export-playlist`
+- `app/admin-triage/page.tsx`: review queue that moves `pending_pins` rows to `pins`
+- `utils/supabase.js`: the shared client
+
+## Non-negotiable rules
+
+**Local origin**
+- Use `http://127.0.0.1:3000`, never `localhost`. The OAuth callback is `http://127.0.0.1:3000/api/spotify/callback`.
+- Keep `allowedDevOrigins: ['127.0.0.1']` in `next.config.ts`.
+
+**Spotify (2026 Web API)**
+- Create playlists with `POST /v1/me/playlists`; add tracks with `POST /v1/playlists/{id}/items`. Never write to `/v1/users/{id}/playlists` or `/v1/playlists/{id}/tracks`: they return 403.
+- Read playlist rows as `entry.item || entry.track`.
+- Paginate with an explicit `offset`. Never follow `data.next`.
+- On 401/403, return `needsReconnect: true`. Spotify-owned editorial playlists return 404; that is expected.
+
+**Next.js and TypeScript**
+- `const cookieStore = await cookies()` from `next/headers`.
+- Give every API payload and external response an interface. No new `any`.
+- Wrap every Spotify, Supabase, iTunes, Genius and Geolocation call in `try/catch`, and show the HTTP status and a next step in the UI. No silent failures.
+- Modern ES6+ is fine everywhere. Older files avoid arrow functions for a reason that no longer applies.
+
+**Secrets**
+- Refer to environment variables by name only. Never print, request or commit values from `.env*`.
+
+## Features to preserve
+
+Never drop one of these silently. After refactoring code behind one, check that it still works; if one must go, ask first.
+
+- Realtime pins: Supabase `INSERT` subscription on `pins`
+- iTunes hydration of `SUPPLEMENTAL_VERIFIED_PINS`
+- Clustering (`CLUSTER_MAX_ZOOM`) and spiderfying (`spiderfiedPins`)
+- 30s audio preview
+- Era Time-Machine (`ERA_PRESETS`)
+- Google Maps export
+- Spotify sync both ways: taste/playlists to map, and tour to playlist

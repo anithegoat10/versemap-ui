@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": ["Read(./.env*)"]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "grep -q '\"stop_hook_active\": *true' && exit 0; cd \"$CLAUDE_PROJECT_DIR\" && npx --no-install tsc --noEmit >&2 || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}

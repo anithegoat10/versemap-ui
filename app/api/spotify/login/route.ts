@@ -5,6 +5,9 @@ const SPOTIFY_SCOPES: string[] = [
   'playlist-modify-private',
   'user-read-private',
   'user-read-email',
+  'user-top-read',
+  'playlist-read-private',
+  'playlist-read-collaborative',
 ];
 
 function resolveRedirectUri(req: NextRequest): string {
@@ -17,6 +20,10 @@ function resolveRedirectUri(req: NextRequest): string {
     if (isLocalOrigin === isLocalConfig) {
       return configuredUri.trim();
     }
+  }
+
+  if (origin.includes('localhost')) {
+    return `${origin.replace('localhost', '127.0.0.1')}/api/spotify/callback`;
   }
 
   return `${origin}/api/spotify/callback`;

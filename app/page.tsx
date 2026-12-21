@@ -68,7 +68,104 @@ interface SpotifyExportApiResponse {
   error?: string;
 }
 
+interface SpotifyTopArtistItem {
+  name: string;
+  genres: string[];
+}
+
+interface SpotifyPlaylistSummary {
+  id: string;
+  name: string;
+  trackCount: number;
+  imageUrl: string | null;
+}
+
+interface SpotifyProfileTasteResponse {
+  topArtists?: SpotifyTopArtistItem[];
+  playlists?: SpotifyPlaylistSummary[];
+  error?: string;
+  needsReconnect?: boolean;
+}
+
+interface SpotifyArtistFrequencyItem {
+  artist: string;
+  count: number;
+}
+
+interface SpotifyPlaylistTracksResponse {
+  playlistId?: string;
+  tracks?: SpotifyExportTrackPayload[];
+  artistFrequency?: SpotifyArtistFrequencyItem[];
+  artistCounts?: Record<string, number>;
+  totalRawItems?: number;
+  error?: string;
+  needsReconnect?: boolean;
+}
+
+type TravelMode = 'WALKING' | 'DRIVING';
+type RouteMatchTag = 'PLAYLIST_TRACK' | 'ARTIST_MATCH' | 'RECOMMENDED' | 'MANUAL';
+
+interface SmartStopMetadata {
+  pinId: string;
+  legDistanceKm: number;
+  legTravelMinutes: number;
+  dwellMinutes: number;
+  matchTag: RouteMatchTag;
+  matchLabel: string;
+  score: number;
+}
+
+interface RecommendedArtistSummary {
+  artist: string;
+  pinCount: number;
+  reason: 'Your Taste' | 'Same Scene';
+}
+
+interface SmartRouteSummary {
+  startLabel: string;
+  totalDurationMinutes: number;
+  budgetMinutes: number;
+  totalDistanceKm: number;
+  totalTravelMinutes: number;
+  totalDwellMinutes: number;
+  travelMode: TravelMode;
+  noticeMessage: string | null;
+  sourceLabel: string;
+}
+
+interface CityHubPreset {
+  id: string;
+  label: string;
+  lat: number;
+  lng: number;
+}
+
+interface TimeBudgetPreset {
+  minutes: number;
+  shortLabel: string;
+  fullLabel: string;
+}
+
 const TOUR_STORAGE_KEY = 'versemap_tour_bus_ids';
+const STOP_DWELL_MINUTES = 25;
+const WALK_SPEED_KMH = 4.5;
+const DRIVE_URBAN_KMH = 32;
+const DRIVE_INTERCITY_KMH = 65;
+
+const CITY_HUB_PRESETS: CityHubPreset[] = [
+  { id: 'HUB_NYC', label: 'New York City', lat: 40.7308, lng: -74.0027 },
+  { id: 'HUB_LONDON', label: 'London', lat: 51.5155, lng: -0.1419 },
+  { id: 'HUB_LA', label: 'Los Angeles', lat: 34.085, lng: -118.39 },
+  { id: 'HUB_LIVERPOOL', label: 'Liverpool', lat: 53.4084, lng: -2.9916 },
+  { id: 'HUB_WOODSTOCK', label: 'Woodstock, NY', lat: 42.0409, lng: -74.1182 },
+];
+
+const TIME_BUDGET_PRESETS: TimeBudgetPreset[] = [
+  { minutes: 90, shortLabel: '1.5h', fullLabel: '1.5 Hours (Quick Walk)' },
+  { minutes: 180, shortLabel: '3h', fullLabel: '3 Hours (Afternoon)' },
+  { minutes: 360, shortLabel: '6h', fullLabel: '6 Hours (Full Day)' },
+  { minutes: 0, shortLabel: 'Road Trip', fullLabel: 'Full Road Trip (Unlimited)' },
+];
 
 const INITIAL_MAP_VIEW = {
   latitude: 40.0,
@@ -439,6 +536,545 @@ function calculateTotalRouteDistanceKm(stops: NormalizedPin[]): number {
       );
   }
   return total;
+}
+
+function normalizeMatchText(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/-\s*\d{4}.*$/g, ' ')
+    .replace(/remaster(ed)?/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/^the\s+/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function artistsLooselyMatch(a: string, b: string): boolean {
+  const normA = normalizeMatchText(a);
+  const normB = normalizeMatchText(b);
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+  if (4 <= normA.length && normB.includes(normA)) return true;
+  if (4 <= normB.length && normA.includes(normB)) return true;
+  return false;
+}
+
+function songsLooselyMatch(pinSong: string, pinTitle: string, trackSong: string): boolean {
+  const normTrack = normalizeMatchText(trackSong);
+  if (normTrack.length < 3) return false;
+  const normPinSong = normalizeMatchText(pinSong);
+  const normPinTitle = normalizeMatchText(pinTitle);
+
+  if (normPinSong) {
+    if (normPinSong === normTrack) return true;
+    if (4 <= normTrack.length && normPinSong.includes(normTrack)) return true;
+    if (4 <= normPinSong.length && normTrack.includes(normPinSong)) return true;
+  }
+
+  if (normPinTitle && 4 <= normTrack.length && normPinTitle.includes(normTrack)) {
+    return true;
+  }
+
+  return false;
+}
+
+function estimateLegTravelMinutes(distanceKm: number, travelMode: TravelMode): number {
+  if (distanceKm < 0.05) {
+    return 0;
+  }
+  if (travelMode === 'WALKING') {
+    return Math.max(1, Math.round((distanceKm / WALK_SPEED_KMH) * 60));
+  }
+  const speedKmh = distanceKm <= 15 ? DRIVE_URBAN_KMH : DRIVE_INTERCITY_KMH;
+  return Math.max(2, Math.round((distanceKm / speedKmh) * 60));
+}
+
+function formatDurationMinutes(totalMinutes: number): string {
+  const rounded = Math.max(0, Math.round(totalMinutes));
+  if (rounded < 60) {
+    return `${rounded}m`;
+  }
+  const hours = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  if (mins === 0) {
+    return `${hours}h`;
+  }
+  return `${hours}h ${mins}m`;
+}
+
+function getPinSceneBucket(pin: NormalizedPin): string[] {
+  const tags: string[] = [];
+  if (Array.isArray(pin.sceneTags)) {
+    for (let i = 0; i < pin.sceneTags.length; i = i + 1) {
+      tags.push(String(pin.sceneTags[i]).toUpperCase());
+    }
+  }
+  if (40.5 < pin.lat && pin.lat < 42.2 && -74.5 < pin.lng && pin.lng < -73.7) {
+    tags.push('NYC_REGION');
+  }
+  if (33.5 < pin.lat && pin.lat < 35.5 && -119.0 < pin.lng && pin.lng < -110.0) {
+    tags.push('SOCAL_REGION');
+  }
+  if (51.0 < pin.lat && pin.lat < 53.7 && -4.5 < pin.lng && pin.lng < 0.5) {
+    tags.push('UK_REGION');
+  }
+  return tags;
+}
+
+function buildTasteProfileForPins(
+  allPins: NormalizedPin[],
+  playlistTracks: SpotifyExportTrackPayload[],
+  playlistArtistFreq: SpotifyArtistFrequencyItem[],
+  topArtistNames: string[],
+  manualArtistFilter: string
+): {
+  scoresByPinId: Record<string, { score: number; tag: RouteMatchTag; label: string }>;
+  seedPinIds: Record<string, boolean>;
+  suggestedArtists: RecommendedArtistSummary[];
+  missingFromMapArtists: string[];
+} {
+  const scoresByPinId: Record<string, { score: number; tag: RouteMatchTag; label: string }> = {};
+  const seedPinIds: Record<string, boolean> = {};
+  const matchedSceneTags: Record<string, boolean> = {};
+  const matchedArtistSet: Record<string, boolean> = {};
+
+  // Phase A: Direct playlist track, playlist artist, top artist, and manual filter matches
+  for (let i = 0; i < allPins.length; i = i + 1) {
+    const pin = allPins[i];
+    const idKey = String(pin.id);
+    let bestScore = 0;
+    let bestTag: RouteMatchTag = 'RECOMMENDED';
+    let bestLabel = '✨ Recommended For You';
+
+    // 1. Exact Song Match in selected Spotify playlist
+    for (let t = 0; t < playlistTracks.length; t = t + 1) {
+      const tr = playlistTracks[t];
+      if (
+        artistsLooselyMatch(pin.artist, tr.artist) &&
+        songsLooselyMatch(pin.songOrAlbum, pin.title, tr.song)
+      ) {
+        bestScore = 100;
+        bestTag = 'PLAYLIST_TRACK';
+        bestLabel = '🎵 Playlist Track Match';
+        break;
+      }
+    }
+
+    // 2. Playlist Artist frequency match
+    if (bestScore < 100 && 0 < playlistArtistFreq.length) {
+      for (let f = 0; f < playlistArtistFreq.length; f = f + 1) {
+        const entry = playlistArtistFreq[f];
+        if (artistsLooselyMatch(pin.artist, entry.artist)) {
+          const bonus = Math.min(25, entry.count * 4);
+          if (55 + bonus > bestScore) {
+            bestScore = 55 + bonus;
+            bestTag = 'ARTIST_MATCH';
+            bestLabel = '🎧 Artist You Love';
+          }
+          break;
+        }
+      }
+    }
+
+    // 3. Spotify Top Artists rank-weighted match
+    if (bestScore < 95 && 0 < topArtistNames.length) {
+      for (let a = 0; a < topArtistNames.length; a = a + 1) {
+        if (artistsLooselyMatch(pin.artist, topArtistNames[a])) {
+          const rankBonus = Math.max(0, 20 - a);
+          const candidateScore = 50 + rankBonus;
+          if (candidateScore > bestScore) {
+            bestScore = candidateScore;
+            bestTag = 'ARTIST_MATCH';
+            bestLabel = '🎧 Artist You Love';
+          }
+          break;
+        }
+      }
+    }
+
+    // 4. Optional manual artist filter boost
+    if (
+      manualArtistFilter !== 'ALL' &&
+      artistsLooselyMatch(pin.artist, manualArtistFilter) &&
+      bestScore < 45
+    ) {
+      bestScore = 45;
+      bestTag = 'ARTIST_MATCH';
+      bestLabel = '🎧 Selected Artist';
+    }
+
+    if (0 < bestScore) {
+      seedPinIds[idKey] = true;
+      matchedArtistSet[pin.artist] = true;
+      const buckets = getPinSceneBucket(pin);
+      for (let b = 0; b < buckets.length; b = b + 1) {
+        matchedSceneTags[buckets[b]] = true;
+      }
+      scoresByPinId[idKey] = {
+        score: bestScore,
+        tag: bestTag,
+        label: bestLabel,
+      };
+    }
+  }
+
+  // Phase B: Taste-adjacent scoring for non-matched pins (same era / scene / region)
+  const adjacentArtistMap: Record<string, { count: number; reason: 'Your Taste' | 'Same Scene' }> = {};
+
+  for (let i = 0; i < allPins.length; i = i + 1) {
+    const pin = allPins[i];
+    const idKey = String(pin.id);
+
+    if (scoresByPinId[idKey]) {
+      if (!adjacentArtistMap[pin.artist]) {
+        adjacentArtistMap[pin.artist] = { count: 0, reason: 'Your Taste' };
+      }
+      adjacentArtistMap[pin.artist].count = adjacentArtistMap[pin.artist].count + 1;
+      continue;
+    }
+
+    const buckets = getPinSceneBucket(pin);
+    let sharesScene = false;
+    for (let b = 0; b < buckets.length; b = b + 1) {
+      if (matchedSceneTags[buckets[b]]) {
+        sharesScene = true;
+        break;
+      }
+    }
+
+    scoresByPinId[idKey] = {
+      score: sharesScene ? 24 : 10,
+      tag: 'RECOMMENDED',
+      label: sharesScene ? '✨ Recommended For You' : '✨ Nearby Landmark',
+    };
+
+    if (sharesScene || Object.keys(seedPinIds).length === 0) {
+      if (!adjacentArtistMap[pin.artist]) {
+        adjacentArtistMap[pin.artist] = { count: 0, reason: 'Same Scene' };
+      }
+      adjacentArtistMap[pin.artist].count = adjacentArtistMap[pin.artist].count + 1;
+    }
+  }
+
+  const suggestedArtists: RecommendedArtistSummary[] = Object.keys(adjacentArtistMap)
+    .map(function (artistName: string) {
+      return {
+        artist: artistName,
+        pinCount: adjacentArtistMap[artistName].count,
+        reason: adjacentArtistMap[artistName].reason,
+      };
+    })
+    .sort(function (a: RecommendedArtistSummary, b: RecommendedArtistSummary) {
+      if (a.reason !== b.reason) {
+        return a.reason === 'Your Taste' ? -1 : 1;
+      }
+      if (b.pinCount !== a.pinCount) {
+        return b.pinCount - a.pinCount;
+      }
+      return a.artist.localeCompare(b.artist);
+    })
+    .slice(0, 8);
+
+  // Identify Spotify top / playlist artists not yet present in Supabase/map pins
+  const candidateTasteArtists: string[] = [];
+  const seenTasteLower: Record<string, boolean> = {};
+
+  for (let i = 0; i < playlistArtistFreq.length; i = i + 1) {
+    const nm = playlistArtistFreq[i].artist;
+    const lw = nm.toLowerCase();
+    if (!seenTasteLower[lw]) {
+      seenTasteLower[lw] = true;
+      candidateTasteArtists.push(nm);
+    }
+  }
+  for (let j = 0; j < topArtistNames.length; j = j + 1) {
+    const nm = topArtistNames[j];
+    const lw = nm.toLowerCase();
+    if (!seenTasteLower[lw]) {
+      seenTasteLower[lw] = true;
+      candidateTasteArtists.push(nm);
+    }
+  }
+
+  const missingFromMapArtists: string[] = candidateTasteArtists
+    .filter(function (tasteArtist: string) {
+      const presentOnMap = allPins.some(function (pin: NormalizedPin) {
+        return artistsLooselyMatch(pin.artist, tasteArtist);
+      });
+      return !presentOnMap;
+    })
+    .slice(0, 10);
+
+  return {
+    scoresByPinId: scoresByPinId,
+    seedPinIds: seedPinIds,
+    suggestedArtists: suggestedArtists,
+    missingFromMapArtists: missingFromMapArtists,
+  };
+}
+
+function findBestHubForTaste(
+  allPins: NormalizedPin[],
+  scoresByPinId: Record<string, { score: number; tag: RouteMatchTag; label: string }>,
+  travelMode: TravelMode,
+  budgetMinutes: number
+): { lat: number; lng: number; label: string; anchorPinId: string } | null {
+  if (allPins.length === 0) return null;
+
+  let radiusKm = travelMode === 'WALKING' ? 6 : 65;
+  if (budgetMinutes === 0) {
+    radiusKm = 180;
+  } else if (budgetMinutes <= 90 && travelMode === 'WALKING') {
+    radiusKm = 3.5;
+  } else if (budgetMinutes <= 180 && travelMode === 'DRIVING') {
+    radiusKm = 35;
+  }
+
+  let bestHubPin = allPins[0];
+  let bestClusterScore = -1;
+  let bestMatchCount = -1;
+
+  for (let i = 0; i < allPins.length; i = i + 1) {
+    const candidate = allPins[i];
+    let clusterScore = 0;
+    let matchCount = 0;
+
+    for (let j = 0; j < allPins.length; j = j + 1) {
+      const other = allPins[j];
+      const dist = getHaversineDistanceKm(candidate.lat, candidate.lng, other.lat, other.lng);
+      if (dist <= radiusKm) {
+        const meta = scoresByPinId[String(other.id)];
+        const sc = meta ? meta.score : 10;
+        clusterScore = clusterScore + sc;
+        if (meta && (meta.tag === 'PLAYLIST_TRACK' || meta.tag === 'ARTIST_MATCH')) {
+          matchCount = matchCount + 1;
+        }
+      }
+    }
+
+    if (
+      clusterScore > bestClusterScore ||
+      (clusterScore === bestClusterScore && matchCount > bestMatchCount)
+    ) {
+      bestClusterScore = clusterScore;
+      bestMatchCount = matchCount;
+      bestHubPin = candidate;
+    }
+  }
+
+  return {
+    lat: bestHubPin.lat,
+    lng: bestHubPin.lng,
+    label: bestHubPin.title,
+    anchorPinId: String(bestHubPin.id),
+  };
+}
+
+function generateSmartItinerary(params: {
+  allPins: NormalizedPin[];
+  startLat: number;
+  startLng: number;
+  startLabel: string;
+  anchorPinId: string | null;
+  timeBudgetMinutes: number;
+  travelMode: TravelMode;
+  scoresByPinId: Record<string, { score: number; tag: RouteMatchTag; label: string }>;
+  seedPinIds: Record<string, boolean>;
+  sourceLabel: string;
+  noticeMessage: string | null;
+}): {
+  stops: NormalizedPin[];
+  metaById: Record<string, SmartStopMetadata>;
+  summary: SmartRouteSummary;
+} {
+  const allPins = params.allPins;
+  const timeBudget = params.timeBudgetMinutes;
+  const travelMode = params.travelMode;
+  const scoresByPinId = params.scoresByPinId;
+  const seedPinIds = params.seedPinIds;
+  const seedCount = Object.keys(seedPinIds).length;
+
+  const maxRoadTripStops = 10;
+  const selectedStops: NormalizedPin[] = [];
+  const metaById: Record<string, SmartStopMetadata> = {};
+  const visitedIds: Record<string, boolean> = {};
+
+  let currentLat = params.startLat;
+  let currentLng = params.startLng;
+  let elapsedMinutes = 0;
+  let totalDistanceKm = 0;
+  let totalTravelMinutes = 0;
+  let totalDwellMinutes = 0;
+
+  // If the user explicitly picked a specific pin as the starting point, add it first
+  if (params.anchorPinId) {
+    const startPin = allPins.find(function (p: NormalizedPin) {
+      return String(p.id) === String(params.anchorPinId);
+    });
+    if (startPin) {
+      const idStr = String(startPin.id);
+      const startMeta = scoresByPinId[idStr] || {
+        score: 10,
+        tag: 'RECOMMENDED' as RouteMatchTag,
+        label: '✨ Starting Landmark',
+      };
+      const canFitStart = timeBudget === 0 || STOP_DWELL_MINUTES <= timeBudget;
+      if (canFitStart) {
+        selectedStops.push(startPin);
+        visitedIds[idStr] = true;
+        metaById[idStr] = {
+          pinId: idStr,
+          legDistanceKm: 0,
+          legTravelMinutes: 0,
+          dwellMinutes: STOP_DWELL_MINUTES,
+          matchTag: startMeta.tag,
+          matchLabel: startMeta.label,
+          score: startMeta.score,
+        };
+        elapsedMinutes = STOP_DWELL_MINUTES;
+        totalDwellMinutes = STOP_DWELL_MINUTES;
+        currentLat = startPin.lat;
+        currentLng = startPin.lng;
+      }
+    }
+  }
+
+  // Greedy time-constrained orienteering loop
+  while (true) {
+    if (timeBudget === 0 && maxRoadTripStops <= selectedStops.length) {
+      break;
+    }
+
+    let bestCandidate: NormalizedPin | null = null;
+    let bestUtility = -1;
+    let bestLegKm = 0;
+    let bestLegMins = 0;
+    let bestMeta: { score: number; tag: RouteMatchTag; label: string } | null = null;
+
+    for (let i = 0; i < allPins.length; i = i + 1) {
+      const pin = allPins[i];
+      const idStr = String(pin.id);
+      if (visitedIds[idStr]) {
+        continue;
+      }
+
+      const legKm = getHaversineDistanceKm(currentLat, currentLng, pin.lat, pin.lng);
+      const legMins = estimateLegTravelMinutes(legKm, travelMode);
+      const stepCost = legMins + STOP_DWELL_MINUTES;
+
+      if (0 < timeBudget && timeBudget < elapsedMinutes + stepCost) {
+        continue;
+      }
+
+      // On unlimited Road Trip mode, prefer exact/artist matches first if enough exist
+      const meta = scoresByPinId[idStr] || {
+        score: 10,
+        tag: 'RECOMMENDED' as RouteMatchTag,
+        label: '✨ Nearby Landmark',
+      };
+
+      if (
+        timeBudget === 0 &&
+        4 <= selectedStops.length &&
+        0 < seedCount &&
+        meta.tag === 'RECOMMENDED'
+      ) {
+        continue;
+      }
+
+      let utility = 0;
+      if (0 < timeBudget) {
+        utility = (meta.score * meta.score) / (stepCost + 10);
+      } else {
+        utility = (meta.score * 120) / Math.max(2, legKm + 8);
+      }
+
+      if (utility > bestUtility) {
+        bestUtility = utility;
+        bestCandidate = pin;
+        bestLegKm = legKm;
+        bestLegMins = legMins;
+        bestMeta = meta;
+      }
+    }
+
+    if (!bestCandidate || !bestMeta) {
+      break;
+    }
+
+    const chosenId = String(bestCandidate.id);
+    selectedStops.push(bestCandidate);
+    visitedIds[chosenId] = true;
+
+    metaById[chosenId] = {
+      pinId: chosenId,
+      legDistanceKm: bestLegKm,
+      legTravelMinutes: bestLegMins,
+      dwellMinutes: STOP_DWELL_MINUTES,
+      matchTag: bestMeta.tag,
+      matchLabel: bestMeta.label,
+      score: bestMeta.score,
+    };
+
+    totalDistanceKm = totalDistanceKm + bestLegKm;
+    totalTravelMinutes = totalTravelMinutes + bestLegMins;
+    totalDwellMinutes = totalDwellMinutes + STOP_DWELL_MINUTES;
+    elapsedMinutes = elapsedMinutes + bestLegMins + STOP_DWELL_MINUTES;
+    currentLat = bestCandidate.lat;
+    currentLng = bestCandidate.lng;
+  }
+
+  return {
+    stops: selectedStops,
+    metaById: metaById,
+    summary: {
+      startLabel: params.startLabel,
+      totalDurationMinutes: elapsedMinutes,
+      budgetMinutes: timeBudget,
+      totalDistanceKm: totalDistanceKm,
+      totalTravelMinutes: totalTravelMinutes,
+      totalDwellMinutes: totalDwellMinutes,
+      travelMode: travelMode,
+      noticeMessage: params.noticeMessage,
+      sourceLabel: params.sourceLabel,
+    },
+  };
+}
+
+function getMatchBadgeStyle(tag: RouteMatchTag): {
+  bg: string;
+  border: string;
+  color: string;
+} {
+  if (tag === 'PLAYLIST_TRACK') {
+    return {
+      bg: 'rgba(29, 185, 84, 0.16)',
+      border: 'rgba(29, 185, 84, 0.5)',
+      color: '#4ade80',
+    };
+  }
+  if (tag === 'ARTIST_MATCH') {
+    return {
+      bg: 'rgba(245, 158, 11, 0.16)',
+      border: 'rgba(245, 158, 11, 0.5)',
+      color: '#fbbf24',
+    };
+  }
+  if (tag === 'RECOMMENDED') {
+    return {
+      bg: 'rgba(168, 85, 247, 0.16)',
+      border: 'rgba(168, 85, 247, 0.5)',
+      color: '#d8b4fe',
+    };
+  }
+  return {
+    bg: 'rgba(255, 255, 255, 0.08)',
+    border: 'rgba(255, 255, 255, 0.2)',
+    color: '#d4d4d8',
+  };
 }
 
 function normalizeAndFixCategory(
@@ -1264,13 +1900,39 @@ export default function VerseMapPage() {
   const [tourStops, setTourStops] = useState([] as NormalizedPin[]);
   const [isTourTrayOpen, setIsTourTrayOpen] = useState(false);
   const [isRouteOptimized, setIsRouteOptimized] = useState(false);
+  const [tourTrayTab, setTourTrayTab] = useState('BUILDER' as 'BUILDER' | 'ITINERARY');
 
-  // --- SPOTIFY OAUTH & PLAYLIST EXPORT STATE ---
+  // --- SPOTIFY OAUTH & EXPORT STATE ---
   const [isSpotifyConnected, setIsSpotifyConnected] = useState(false);
   const [isExportingPlaylist, setIsExportingPlaylist] = useState(false);
   const [exportedPlaylistUrl, setExportedPlaylistUrl] = useState(null as string | null);
   const [exportedPlaylistMeta, setExportedPlaylistMeta] = useState(null as string | null);
   const [spotifyStatusError, setSpotifyStatusError] = useState(null as string | null);
+
+  // --- SPOTIFY INBOUND TASTE & SMART ROUTE BUILDER STATE ---
+  const [topArtists, setTopArtists] = useState([] as SpotifyTopArtistItem[]);
+  const [userPlaylists, setUserPlaylists] = useState([] as SpotifyPlaylistSummary[]);
+  const [tasteLoading, setTasteLoading] = useState(false);
+  const [tasteError, setTasteError] = useState(null as string | null);
+  const [tasteNeedsReconnect, setTasteNeedsReconnect] = useState(false);
+
+  const [tasteSource, setTasteSource] = useState('TOP_ARTISTS');
+  const [startLocationMode, setStartLocationMode] = useState('AUTO_BEST_HUB');
+  const [timeBudgetMinutes, setTimeBudgetMinutes] = useState(180);
+  const [travelMode, setTravelMode] = useState('DRIVING' as TravelMode);
+
+  const [isBuildingSmartRoute, setIsBuildingSmartRoute] = useState(false);
+  const [smartBuilderStatus, setSmartBuilderStatus] = useState(null as string | null);
+  const [smartStopMetaById, setSmartStopMetaById] = useState(
+    {} as Record<string, SmartStopMetadata>
+  );
+  const [smartRouteSummary, setSmartRouteSummary] = useState(
+    null as SmartRouteSummary | null
+  );
+  const [suggestedArtists, setSuggestedArtists] = useState(
+    [] as RecommendedArtistSummary[]
+  );
+  const [missingFromMapArtists, setMissingFromMapArtists] = useState([] as string[]);
 
   useEffect(function () {
     function handleResize() {
@@ -1283,6 +1945,51 @@ export default function VerseMapPage() {
     };
   }, []);
 
+  const loadSpotifyTasteProfile = async function () {
+    setTasteLoading(true);
+    setTasteError(null);
+    setTasteNeedsReconnect(false);
+
+    try {
+      const response = await fetch('/api/spotify/profile-taste', {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      const data = (await response.json()) as SpotifyProfileTasteResponse;
+
+      if (response.status === 401 || response.status === 403 || data.needsReconnect) {
+        setTasteNeedsReconnect(true);
+        setTasteError(
+          data.error ||
+            'Reconnect Spotify to grant playlist & listening-history read permissions.'
+        );
+        setTopArtists([]);
+        setUserPlaylists([]);
+        setTasteLoading(false);
+        return;
+      }
+
+      if (!response.ok) {
+        setTasteError(data.error || `Could not load Spotify taste profile (${response.status}).`);
+        setTasteLoading(false);
+        return;
+      }
+
+      const loadedArtists = Array.isArray(data.topArtists) ? data.topArtists : [];
+      const loadedPlaylists = Array.isArray(data.playlists) ? data.playlists : [];
+      setTopArtists(loadedArtists);
+      setUserPlaylists(loadedPlaylists);
+
+      if (0 < loadedPlaylists.length && tasteSource === 'MAP_FILTER') {
+        setTasteSource('TOP_ARTISTS');
+      }
+      setTasteLoading(false);
+    } catch (err: any) {
+      setTasteError('Network error while loading your Spotify playlists and top artists.');
+      setTasteLoading(false);
+    }
+  };
+
   // --- CHECK SPOTIFY AUTH STATE ON LOAD ---
   useEffect(function () {
     if (typeof window !== 'undefined') {
@@ -1293,6 +2000,7 @@ export default function VerseMapPage() {
       if (spotifyFlag === 'connected') {
         setIsSpotifyConnected(true);
         setIsTourTrayOpen(true);
+        setTourTrayTab('BUILDER');
         try {
           window.history.replaceState({}, document.title, window.location.pathname);
         } catch (e) {
@@ -1317,6 +2025,7 @@ export default function VerseMapPage() {
       .then(function (data) {
         if (data && data.authenticated) {
           setIsSpotifyConnected(true);
+          loadSpotifyTasteProfile();
         }
       })
       .catch(function () {
@@ -1354,7 +2063,7 @@ export default function VerseMapPage() {
         return;
       }
 
-      const seenTitles = new Set();
+      const seenTitles = new Set<string>();
       const dbPins: NormalizedPin[] = (data || [])
         .map(function (row: any, idx: number) {
           return normalizeDatabaseRow(row, idx);
@@ -1500,6 +2209,51 @@ export default function VerseMapPage() {
     [selectedPin]
   );
 
+  const flyToFrameStops = function (stops: NormalizedPin[]) {
+    if (!mapRef.current || stops.length === 0) return;
+
+    if (stops.length === 1) {
+      mapRef.current.flyTo({
+        center: [stops[0].lng, stops[0].lat],
+        zoom: 13.8,
+        duration: 1200,
+        essential: true,
+      });
+      return;
+    }
+
+    let minLat = stops[0].lat;
+    let maxLat = stops[0].lat;
+    let minLng = stops[0].lng;
+    let maxLng = stops[0].lng;
+
+    for (let i = 1; i < stops.length; i = i + 1) {
+      const s = stops[i];
+      if (s.lat < minLat) minLat = s.lat;
+      if (maxLat < s.lat) maxLat = s.lat;
+      if (s.lng < minLng) minLng = s.lng;
+      if (maxLng < s.lng) maxLng = s.lng;
+    }
+
+    const centerLat = (minLat + maxLat) / 2;
+    const centerLng = (minLng + maxLng) / 2;
+    const maxSpan = Math.max(maxLat - minLat, maxLng - minLng);
+
+    let targetZoom = 13.5;
+    if (25 < maxSpan) targetZoom = 2.6;
+    else if (10 < maxSpan) targetZoom = 4.0;
+    else if (4 < maxSpan) targetZoom = 5.5;
+    else if (1 < maxSpan) targetZoom = 8.4;
+    else if (0.15 < maxSpan) targetZoom = 11.1;
+
+    mapRef.current.flyTo({
+      center: [centerLng, centerLat],
+      zoom: targetZoom,
+      duration: 1400,
+      essential: true,
+    });
+  };
+
   const handleToggleAudio = function () {
     if (!audioUrl) return;
 
@@ -1597,6 +2351,7 @@ export default function VerseMapPage() {
 
       if (response.status === 401) {
         setIsSpotifyConnected(false);
+        setTasteNeedsReconnect(true);
         setSpotifyStatusError('Spotify session expired. Please click Connect Spotify.');
         setIsExportingPlaylist(false);
         return;
@@ -1619,13 +2374,296 @@ export default function VerseMapPage() {
     }
   };
 
+  const requestBrowserGps = function (): Promise<{
+    ok: boolean;
+    lat: number;
+    lng: number;
+    errorMessage: string;
+  }> {
+    return new Promise(function (resolve) {
+      if (typeof window === 'undefined' || !navigator.geolocation) {
+        resolve({
+          ok: false,
+          lat: 0,
+          lng: 0,
+          errorMessage: 'Geolocation is not supported in this browser.',
+        });
+        return;
+      }
+
+      try {
+        navigator.geolocation.getCurrentPosition(
+          function (pos: GeolocationPosition) {
+            resolve({
+              ok: true,
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              errorMessage: '',
+            });
+          },
+          function (err: GeolocationPositionError) {
+            resolve({
+              ok: false,
+              lat: 0,
+              lng: 0,
+              errorMessage: err.message || 'Location permission was denied.',
+            });
+          },
+          {
+            enableHighAccuracy: false,
+            timeout: 8000,
+            maximumAge: 60000,
+          }
+        );
+      } catch (e: any) {
+        resolve({
+          ok: false,
+          lat: 0,
+          lng: 0,
+          errorMessage: 'Unable to read GPS location.',
+        });
+      }
+    });
+  };
+
+  const handleBuildSmartRoute = async function () {
+    if (pins.length === 0) {
+      setTasteError('Pins are still loading from Supabase. Please wait a second.');
+      return;
+    }
+
+    setIsBuildingSmartRoute(true);
+    setTasteError(null);
+    setSpotifyStatusError(null);
+    setExportedPlaylistUrl(null);
+    setExportedPlaylistMeta(null);
+
+    try {
+      let activePlaylistTracks: SpotifyExportTrackPayload[] = [];
+      let activePlaylistArtistFreq: SpotifyArtistFrequencyItem[] = [];
+      let activeTopArtistNames: string[] = [];
+      let sourceLabel = 'Current Map Artists';
+
+      // 1. Resolve Taste Input Source
+      if (tasteSource.indexOf('PLAYLIST:') === 0) {
+        const playlistId = tasteSource.replace('PLAYLIST:', '').trim();
+        const plObj = userPlaylists.find(function (p: SpotifyPlaylistSummary) {
+          return p.id === playlistId;
+        });
+        sourceLabel = plObj ? `Playlist: ${plObj.name}` : 'Selected Spotify Playlist';
+        setSmartBuilderStatus(`Scanning tracks in "${plObj ? plObj.name : 'playlist'}"...`);
+
+        const tracksRes = await fetch(
+          `/api/spotify/playlist-tracks?playlistId=${encodeURIComponent(playlistId)}`,
+          { method: 'GET', cache: 'no-store' }
+        );
+        const tracksData = (await tracksRes.json()) as SpotifyPlaylistTracksResponse;
+
+        if (tracksRes.status === 401 || tracksRes.status === 403 || tracksData.needsReconnect) {
+          setTasteNeedsReconnect(true);
+          setTasteError(
+            tracksData.error || 'Reconnect Spotify to grant playlist read permissions.'
+          );
+          setIsBuildingSmartRoute(false);
+          setSmartBuilderStatus(null);
+          return;
+        }
+
+        if (!tracksRes.ok) {
+          setTasteError(
+            tracksData.error || `Could not read playlist tracks (${tracksRes.status}).`
+          );
+          setIsBuildingSmartRoute(false);
+          setSmartBuilderStatus(null);
+          return;
+        }
+
+        activePlaylistTracks = Array.isArray(tracksData.tracks) ? tracksData.tracks : [];
+        activePlaylistArtistFreq = Array.isArray(tracksData.artistFrequency)
+          ? tracksData.artistFrequency
+          : [];
+        activeTopArtistNames = topArtists.map(function (a: SpotifyTopArtistItem) {
+          return a.name;
+        });
+      } else if (tasteSource === 'TOP_ARTISTS') {
+        activeTopArtistNames = topArtists.map(function (a: SpotifyTopArtistItem) {
+          return a.name;
+        });
+        sourceLabel =
+          0 < activeTopArtistNames.length
+            ? `Your Top ${activeTopArtistNames.length} Spotify Artists`
+            : 'Map Favorites (Connect Spotify for Personal Taste)';
+      } else {
+        sourceLabel =
+          selectedArtist !== 'ALL' ? `Artist Filter: ${selectedArtist}` : 'All VerseMap Landmarks';
+      }
+
+      // 2. Score every pin and generate artist suggestions
+      setSmartBuilderStatus('Scoring landmarks against your taste...');
+      const tasteEval = buildTasteProfileForPins(
+        pins,
+        activePlaylistTracks,
+        activePlaylistArtistFreq,
+        activeTopArtistNames,
+        selectedArtist
+      );
+
+      // 3. Resolve starting coordinates & fallback logic
+      let startLat = 40.7308;
+      let startLng = -74.0027;
+      let startLabel = 'New York City';
+      let anchorPinId: string | null = null;
+      let noticeMessage: string | null = null;
+
+      if (startLocationMode === 'AUTO_BEST_HUB') {
+        const bestHub = findBestHubForTaste(
+          pins,
+          tasteEval.scoresByPinId,
+          travelMode,
+          timeBudgetMinutes
+        );
+        if (bestHub) {
+          startLat = bestHub.lat;
+          startLng = bestHub.lng;
+          startLabel = `Best Hub: ${bestHub.label}`;
+          anchorPinId = bestHub.anchorPinId;
+        }
+      } else if (startLocationMode === 'MY_GPS') {
+        setSmartBuilderStatus('Checking your GPS location...');
+        const gpsResult = await requestBrowserGps();
+        if (!gpsResult.ok) {
+          const fallbackHub = findBestHubForTaste(
+            pins,
+            tasteEval.scoresByPinId,
+            travelMode,
+            timeBudgetMinutes
+          );
+          if (fallbackHub) {
+            startLat = fallbackHub.lat;
+            startLng = fallbackHub.lng;
+            startLabel = `Auto Hub: ${fallbackHub.label}`;
+            anchorPinId = fallbackHub.anchorPinId;
+          }
+          noticeMessage = `GPS unavailable (${gpsResult.errorMessage}). Switched to your best taste hub nearby.`;
+        } else {
+          // Verify whether any pin is reachable within the selected time budget from GPS
+          const anyReachable = pins.some(function (p: NormalizedPin) {
+            if (timeBudgetMinutes === 0) return true;
+            const dKm = getHaversineDistanceKm(gpsResult.lat, gpsResult.lng, p.lat, p.lng);
+            const tMins = estimateLegTravelMinutes(dKm, travelMode);
+            return tMins + STOP_DWELL_MINUTES <= timeBudgetMinutes;
+          });
+
+          if (!anyReachable) {
+            const fallbackHub = findBestHubForTaste(
+              pins,
+              tasteEval.scoresByPinId,
+              travelMode,
+              timeBudgetMinutes
+            );
+            if (fallbackHub) {
+              startLat = fallbackHub.lat;
+              startLng = fallbackHub.lng;
+              startLabel = `Auto Hub: ${fallbackHub.label}`;
+              anchorPinId = fallbackHub.anchorPinId;
+            }
+            noticeMessage = `No VerseMap landmarks are reachable from your GPS within ${formatDurationMinutes(
+              timeBudgetMinutes
+            )} (${travelMode === 'WALKING' ? 'walking' : 'driving'}), so we auto-selected the best hub for your taste.`;
+          } else {
+            startLat = gpsResult.lat;
+            startLng = gpsResult.lng;
+            startLabel = 'Your GPS Location';
+          }
+        }
+      } else if (startLocationMode.indexOf('PIN:') === 0) {
+        const chosenId = startLocationMode.replace('PIN:', '').trim();
+        const foundPin = pins.find(function (p: NormalizedPin) {
+          return String(p.id) === chosenId;
+        });
+        if (foundPin) {
+          startLat = foundPin.lat;
+          startLng = foundPin.lng;
+          startLabel = foundPin.title;
+          anchorPinId = String(foundPin.id);
+        }
+      } else {
+        const preset = CITY_HUB_PRESETS.find(function (h: CityHubPreset) {
+          return h.id === startLocationMode;
+        });
+        if (preset) {
+          startLat = preset.lat;
+          startLng = preset.lng;
+          startLabel = preset.label;
+        }
+      }
+
+      // 4. Run greedy time-constrained orienteering routing engine
+      setSmartBuilderStatus('Optimizing stops to fit your time budget...');
+      const itinerary = generateSmartItinerary({
+        allPins: pins,
+        startLat: startLat,
+        startLng: startLng,
+        startLabel: startLabel,
+        anchorPinId: anchorPinId,
+        timeBudgetMinutes: timeBudgetMinutes,
+        travelMode: travelMode,
+        scoresByPinId: tasteEval.scoresByPinId,
+        seedPinIds: tasteEval.seedPinIds,
+        sourceLabel: sourceLabel,
+        noticeMessage: noticeMessage,
+      });
+
+      if (itinerary.stops.length === 0) {
+        setTasteError(
+          `No stops fit within ${formatDurationMinutes(
+            timeBudgetMinutes
+          )} starting from ${startLabel} (${
+            travelMode === 'WALKING' ? 'walking' : 'driving'
+          }). Try switching to Driving or choosing a longer time budget.`
+        );
+        setIsBuildingSmartRoute(false);
+        setSmartBuilderStatus(null);
+        return;
+      }
+
+      // 5. Apply generated route, draw glowing line, fly map camera, open Itinerary tab
+      setTourStops(itinerary.stops);
+      setSmartStopMetaById(itinerary.metaById);
+      setSmartRouteSummary(itinerary.summary);
+      setSuggestedArtists(tasteEval.suggestedArtists);
+      setMissingFromMapArtists(tasteEval.missingFromMapArtists);
+      setIsRouteOptimized(true);
+      setIsTourTrayOpen(true);
+      setTourTrayTab('ITINERARY');
+      setSelectedPin(null);
+      flyToFrameStops(itinerary.stops);
+
+      setSmartBuilderStatus(null);
+      setIsBuildingSmartRoute(false);
+    } catch (err: any) {
+      setTasteError('Unexpected error while generating your smart route.');
+      setSmartBuilderStatus(null);
+      setIsBuildingSmartRoute(false);
+    }
+  };
+
   const artistOptions: string[] = useMemo(
     function () {
-      const set = new Set();
+      const set = new Set<string>();
       pins.forEach(function (p) {
         if (p.artist) set.add(p.artist);
       });
       return ['ALL', ...(Array.from(set) as string[]).sort()];
+    },
+    [pins]
+  );
+
+  const sortedPinsForStartSelect: NormalizedPin[] = useMemo(
+    function () {
+      return [...pins].sort(function (a: NormalizedPin, b: NormalizedPin) {
+        return a.title.localeCompare(b.title);
+      });
     },
     [pins]
   );
@@ -1763,7 +2801,7 @@ export default function VerseMapPage() {
       });
 
       const result: NormalizedPin[] = [];
-      const addedIds = new Set();
+      const addedIds = new Set<string>();
 
       for (let i = 0; i < projectedList.length; i = i + 1) {
         const item = projectedList[i];
@@ -1840,35 +2878,7 @@ export default function VerseMapPage() {
       return;
     }
 
-    let minLat = filteredPins[0].lat;
-    let maxLat = filteredPins[0].lat;
-    let minLng = filteredPins[0].lng;
-    let maxLng = filteredPins[0].lng;
-
-    for (let i = 1; i < filteredPins.length; i = i + 1) {
-      const p = filteredPins[i];
-      if (p.lat < minLat) minLat = p.lat;
-      if (maxLat < p.lat) maxLat = p.lat;
-      if (p.lng < minLng) minLng = p.lng;
-      if (maxLng < p.lng) maxLng = p.lng;
-    }
-
-    const centerLat = (minLat + maxLat) / 2;
-    const centerLng = (minLng + maxLng) / 2;
-    const maxSpan = Math.max(maxLat - minLat, maxLng - minLng);
-
-    let targetZoom = 12.5;
-    if (25 < maxSpan) targetZoom = 2.6;
-    else if (6 < maxSpan) targetZoom = 5.2;
-    else if (1.2 < maxSpan) targetZoom = 8.5;
-    else if (0.2 < maxSpan) targetZoom = 11.2;
-
-    mapRef.current.flyTo({
-      center: [centerLng, centerLat],
-      zoom: targetZoom,
-      duration: 1300,
-      essential: true,
-    });
+    flyToFrameStops(filteredPins);
   };
 
   const isPinInTour = function (pinId: string | number) {
@@ -1893,6 +2903,7 @@ export default function VerseMapPage() {
   const handleToggleTourStop = function (pin: NormalizedPin) {
     const exists = isPinInTour(pin.id);
     setIsRouteOptimized(false);
+    setSmartRouteSummary(null);
     resetSpotifyExportFeedback();
     if (exists) {
       setTourStops(
@@ -1903,11 +2914,13 @@ export default function VerseMapPage() {
     } else {
       setTourStops([...tourStops, pin]);
       setIsTourTrayOpen(true);
+      setTourTrayTab('ITINERARY');
     }
   };
 
   const handleRemoveTourStop = function (pinId: string | number) {
     setIsRouteOptimized(false);
+    setSmartRouteSummary(null);
     resetSpotifyExportFeedback();
     setTourStops(
       tourStops.filter(function (stop) {
@@ -1919,46 +2932,72 @@ export default function VerseMapPage() {
   const handleClearTourStops = function () {
     setTourStops([]);
     setIsRouteOptimized(false);
-    setIsTourTrayOpen(false);
+    setSmartRouteSummary(null);
+    setSmartStopMetaById({});
     resetSpotifyExportFeedback();
   };
 
   const handleOptimizeRoute = function () {
     if (tourStops.length < 2) return;
     const optimized = optimizeStopsNearestNeighbor(tourStops);
-    setTourStops(optimized);
-    setIsRouteOptimized(true);
+    const updatedMeta: Record<string, SmartStopMetadata> = {};
+    let totalTravel = 0;
+    let totalDwell = 0;
+    let totalKm = 0;
 
-    if (mapRef.current && 0 < optimized.length) {
-      let minLat = optimized[0].lat;
-      let maxLat = optimized[0].lat;
-      let minLng = optimized[0].lng;
-      let maxLng = optimized[0].lng;
-
-      for (let i = 1; i < optimized.length; i = i + 1) {
-        const s = optimized[i];
-        if (s.lat < minLat) minLat = s.lat;
-        if (maxLat < s.lat) maxLat = s.lat;
-        if (s.lng < minLng) minLng = s.lng;
-        if (maxLng < s.lng) maxLng = s.lng;
+    for (let i = 0; i < optimized.length; i = i + 1) {
+      const stop = optimized[i];
+      const idStr = String(stop.id);
+      let legKm = 0;
+      let legMins = 0;
+      if (0 < i) {
+        legKm = getHaversineDistanceKm(
+          optimized[i - 1].lat,
+          optimized[i - 1].lng,
+          stop.lat,
+          stop.lng
+        );
+        legMins = estimateLegTravelMinutes(legKm, travelMode);
       }
+      const prevMeta = smartStopMetaById[idStr];
+      updatedMeta[idStr] = {
+        pinId: idStr,
+        legDistanceKm: legKm,
+        legTravelMinutes: legMins,
+        dwellMinutes: STOP_DWELL_MINUTES,
+        matchTag: prevMeta ? prevMeta.matchTag : 'MANUAL',
+        matchLabel: prevMeta ? prevMeta.matchLabel : 'Manual Stop',
+        score: prevMeta ? prevMeta.score : 10,
+      };
+      totalKm = totalKm + legKm;
+      totalTravel = totalTravel + legMins;
+      totalDwell = totalDwell + STOP_DWELL_MINUTES;
+    }
 
-      const centerLat = (minLat + maxLat) / 2;
-      const centerLng = (minLng + maxLng) / 2;
-      const maxSpan = Math.max(maxLat - minLat, maxLng - minLng);
+    setTourStops(optimized);
+    setSmartStopMetaById(updatedMeta);
+    setSmartRouteSummary({
+      startLabel: optimized[0].title,
+      totalDurationMinutes: totalTravel + totalDwell,
+      budgetMinutes: 0,
+      totalDistanceKm: totalKm,
+      totalTravelMinutes: totalTravel,
+      totalDwellMinutes: totalDwell,
+      travelMode: travelMode,
+      noticeMessage: null,
+      sourceLabel: 'Optimized Manual Stops',
+    });
+    setIsRouteOptimized(true);
+    flyToFrameStops(optimized);
+  };
 
-      let targetZoom = 13.5;
-      if (20 < maxSpan) targetZoom = 2.6;
-      else if (5 < maxSpan) targetZoom = 5.0;
-      else if (1 < maxSpan) targetZoom = 8.5;
-      else if (0.15 < maxSpan) targetZoom = 11.2;
-
-      mapRef.current.flyTo({
-        center: [centerLng, centerLat],
-        zoom: targetZoom,
-        duration: 1400,
-        essential: true,
-      });
+  const handleSelectSuggestedArtist = function (artistName: string) {
+    setSelectedArtist(artistName);
+    const artistPins = pins.filter(function (p: NormalizedPin) {
+      return p.artist === artistName;
+    });
+    if (0 < artistPins.length) {
+      flyToFrameStops(artistPins);
     }
   };
 
@@ -1996,9 +3035,12 @@ export default function VerseMapPage() {
 
   const totalRouteKm: number = useMemo(
     function () {
+      if (smartRouteSummary) {
+        return smartRouteSummary.totalDistanceKm;
+      }
       return calculateTotalRouteDistanceKm(tourStops);
     },
-    [tourStops]
+    [tourStops, smartRouteSummary]
   );
 
   const buildGoogleMapsDirectionsUrl = function () {
@@ -2008,10 +3050,11 @@ export default function VerseMapPage() {
     const lastStop = tourStops[tourStops.length - 1];
     const origin = `${firstStop.lat},${firstStop.lng}`;
     const destination = `${lastStop.lat},${lastStop.lng}`;
+    const mapsTravelMode = travelMode === 'WALKING' ? 'walking' : 'driving';
 
     let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(
       origin
-    )}&destination=${encodeURIComponent(destination)}`;
+    )}&destination=${encodeURIComponent(destination)}&travelmode=${mapsTravelMode}`;
 
     if (2 < tourStops.length) {
       const middleStops = tourStops.slice(1, tourStops.length - 1);
@@ -2152,6 +3195,7 @@ export default function VerseMapPage() {
         fontFamily: 'system-ui, -apple-system, sans-serif',
       }}
     >
+      {/* TOP BAR */}
       <div
         style={{
           position: 'absolute',
@@ -2324,6 +3368,7 @@ export default function VerseMapPage() {
         </div>
       </div>
 
+      {/* BOTTOM-LEFT: ERA TIME-MACHINE + SMART TOUR BUS TRAY */}
       <div
         style={{
           position: 'absolute',
@@ -2397,17 +3442,17 @@ export default function VerseMapPage() {
         <div
           style={{
             pointerEvents: 'auto',
-            width: isMobile ? '100%' : 355,
+            width: isMobile ? '100%' : 395,
             maxWidth: '92vw',
-            backgroundColor: 'rgba(15, 15, 20, 0.94)',
+            backgroundColor: 'rgba(15, 15, 20, 0.95)',
             backdropFilter: 'blur(14px)',
             border: isRouteOptimized
               ? '1px solid rgba(16, 185, 129, 0.6)'
               : 0 < tourStops.length
               ? '1px solid rgba(245, 158, 11, 0.5)'
-              : '1px solid rgba(255, 255, 255, 0.12)',
+              : '1px solid rgba(255, 255, 255, 0.14)',
             borderRadius: 12,
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.65)',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.72)',
             overflow: 'hidden',
           }}
         >
@@ -2420,7 +3465,7 @@ export default function VerseMapPage() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '10px 14px',
+              padding: '11px 14px',
               background: 'transparent',
               border: 'none',
               color: '#f4f4f5',
@@ -2429,30 +3474,35 @@ export default function VerseMapPage() {
               fontWeight: 700,
             }}
           >
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
               <span style={{ fontSize: 16 }}>🚌</span>
               <span>
-                {tourStops.length === 1
+                {tourStops.length === 0
+                  ? 'Smart Tour Bus'
+                  : tourStops.length === 1
                   ? '1 Stop Selected'
                   : `${tourStops.length} Stops Selected`}
               </span>
-              {isRouteOptimized && 2 <= tourStops.length && (
+              {isRouteOptimized && 0 < tourStops.length && (
                 <span
                   style={{
                     fontSize: 10,
-                    padding: '2px 6px',
+                    padding: '2px 7px',
                     borderRadius: 6,
                     backgroundColor: 'rgba(16, 185, 129, 0.18)',
                     color: '#34d399',
                     fontWeight: 700,
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  Optimized ({totalRouteKm.toFixed(1)} km)
+                  {smartRouteSummary
+                    ? `${formatDurationMinutes(smartRouteSummary.totalDurationMinutes)} • ${totalRouteKm.toFixed(1)} km`
+                    : `${totalRouteKm.toFixed(1)} km`}
                 </span>
               )}
             </span>
-            <span style={{ fontSize: 11, color: '#fbbf24', fontWeight: 600 }}>
-              {isTourTrayOpen ? 'Hide Tray ▼' : 'View Itinerary ▲'}
+            <span style={{ fontSize: 11, color: '#fbbf24', fontWeight: 600, flexShrink: 0 }}>
+              {isTourTrayOpen ? 'Hide Tray ▼' : 'Open Planner ▲'}
             </span>
           </button>
 
@@ -2464,324 +3514,876 @@ export default function VerseMapPage() {
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 10,
+                maxHeight: isMobile ? '58vh' : '64vh',
+                overflowY: 'auto',
               }}
             >
+              {/* TAB SWITCHER */}
               <div
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 6,
+                  backgroundColor: '#18181c',
+                  padding: 4,
+                  borderRadius: 8,
+                  border: '1px solid rgba(255,255,255,0.08)',
                 }}
               >
-                <span
+                <button
+                  onClick={function () {
+                    setTourTrayTab('BUILDER');
+                  }}
                   style={{
-                    fontSize: 11,
+                    padding: '7px 8px',
+                    borderRadius: 6,
+                    border: 'none',
+                    fontSize: 12,
                     fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                    color: isRouteOptimized ? '#34d399' : '#a1a1aa',
+                    cursor: 'pointer',
+                    backgroundColor:
+                      tourTrayTab === 'BUILDER' ? 'rgba(245, 158, 11, 0.22)' : 'transparent',
+                    color: tourTrayTab === 'BUILDER' ? '#fde68a' : '#a1a1aa',
                   }}
                 >
-                  {isRouteOptimized
-                    ? '✓ Shortest-Path Sequence Ready'
-                    : 'Tour Bus Itinerary'}
-                </span>
-                {0 < tourStops.length && (
-                  <button
-                    onClick={handleClearTourStops}
-                    style={{
-                      background: 'rgba(239, 68, 68, 0.15)',
-                      border: '1px solid rgba(239, 68, 68, 0.4)',
-                      color: '#f87171',
-                      fontSize: 11,
-                      fontWeight: 600,
-                      padding: '3px 8px',
-                      borderRadius: 6,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Clear All
-                  </button>
-                )}
+                  ✨ Smart Builder
+                </button>
+                <button
+                  onClick={function () {
+                    setTourTrayTab('ITINERARY');
+                  }}
+                  style={{
+                    padding: '7px 8px',
+                    borderRadius: 6,
+                    border: 'none',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    backgroundColor:
+                      tourTrayTab === 'ITINERARY' ? 'rgba(16, 185, 129, 0.22)' : 'transparent',
+                    color: tourTrayTab === 'ITINERARY' ? '#6ee7b7' : '#a1a1aa',
+                  }}
+                >
+                  🗺️ Route ({tourStops.length})
+                </button>
               </div>
 
-              {tourStops.length === 0 ? (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: '#71717a',
-                    padding: '8px 0',
-                    lineHeight: 1.5,
-                  }}
-                >
-                  Click any landmark pin on the map and tap{' '}
-                  <strong style={{ color: '#e4e4e7' }}>➕ Add to Tour Bus</strong> (select at
-                  least 2 stops) to generate an optimized route.
-                </div>
-              ) : (
-                <div
-                  style={{
-                    maxHeight: 165,
-                    overflowY: 'auto',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
-                >
-                  {tourStops.map(function (stop, index) {
-                    return (
-                      <div
-                        key={stop.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          backgroundColor: '#18181c',
-                          border: isRouteOptimized
-                            ? '1px solid rgba(245, 158, 11, 0.28)'
-                            : '1px solid rgba(255, 255, 255, 0.08)',
-                          borderRadius: 8,
-                          padding: '7px 10px',
-                        }}
-                      >
-                        <div
-                          onClick={function () {
-                            setSelectedPin(stop);
-                            if (mapRef.current) {
-                              mapRef.current.flyTo({
-                                center: [stop.lng, stop.lat],
-                                zoom: 14.5,
-                                duration: 900,
-                              });
-                            }
-                          }}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            minWidth: 0,
-                            flex: 1,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <span
-                            style={{
-                              width: 20,
-                              height: 20,
-                              borderRadius: '50%',
-                              backgroundColor: isRouteOptimized ? '#10b981' : '#f59e0b',
-                              color: '#09090b',
-                              fontSize: 11,
-                              fontWeight: 800,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {index + 1}
-                          </span>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div
-                              style={{
-                                fontSize: 12,
-                                fontWeight: 600,
-                                color: '#f4f4f5',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {stop.title}
-                            </div>
-                            <div style={{ fontSize: 10, color: '#a1a1aa' }}>
-                              {index === 0
-                                ? `Start • ${stop.artist}`
-                                : index === tourStops.length - 1 && 1 < tourStops.length
-                                ? `Finish • ${stop.artist}`
-                                : stop.artist}
-                            </div>
-                          </div>
-                        </div>
-
-                        <button
-                          onClick={function () {
-                            handleRemoveTourStop(stop.id);
-                          }}
-                          title="Remove stop"
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: '#71717a',
-                            cursor: 'pointer',
-                            fontSize: 13,
-                            padding: '2px 4px',
-                          }}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {isRouteOptimized && canOptimizeRoute ? (
-                <button
-                  onClick={handleExportDirections}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    border: 'none',
-                    backgroundColor: '#10b981',
-                    color: '#052e16',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)',
-                  }}
-                >
-                  🗺️ Export Directions to Google Maps ↗
-                </button>
-              ) : (
-                <button
-                  onClick={handleOptimizeRoute}
-                  disabled={!canOptimizeRoute}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 8,
-                    border: canOptimizeRoute
-                      ? 'none'
-                      : '1px solid rgba(255, 255, 255, 0.1)',
-                    backgroundColor: canOptimizeRoute ? '#f59e0b' : '#27272a',
-                    color: canOptimizeRoute ? '#09090b' : '#71717a',
-                    fontSize: 12,
-                    fontWeight: 800,
-                    cursor: canOptimizeRoute ? 'pointer' : 'not-allowed',
-                    textAlign: 'center',
-                    boxShadow: canOptimizeRoute
-                      ? '0 4px 14px rgba(245, 158, 11, 0.35)'
-                      : 'none',
-                  }}
-                >
-                  {canOptimizeRoute
-                    ? '✨ Generate Optimized Route'
-                    : '✨ Add 2+ Stops to Optimize Route'}
-                </button>
-              )}
-
-              {/* SPOTIFY TOUR BUS PLAYLIST EXPORT SECTION */}
-              <div
-                style={{
-                  marginTop: 2,
-                  paddingTop: 10,
-                  borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                {!isSpotifyConnected ? (
-                  <button
-                    onClick={handleConnectSpotify}
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: 8,
-                      border: '1px solid #1db954',
-                      backgroundColor: 'rgba(29, 185, 84, 0.14)',
-                      color: '#1ed760',
-                      fontSize: 12,
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                    }}
-                  >
-                    🎧 Connect Spotify to Export Playlist
-                  </button>
-                ) : (
-                  <button
-                    onClick={function () {
-                      handleExportSpotifyPlaylist(tourStops);
-                    }}
-                    disabled={!canExportSpotify}
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: 8,
-                      border: canExportSpotify
-                        ? 'none'
-                        : '1px solid rgba(255, 255, 255, 0.1)',
-                      backgroundColor: canExportSpotify ? '#1db954' : '#27272a',
-                      color: canExportSpotify ? '#052e16' : '#71717a',
-                      fontSize: 12,
-                      fontWeight: 800,
-                      cursor: canExportSpotify ? 'pointer' : 'not-allowed',
-                      textAlign: 'center',
-                      boxShadow: canExportSpotify
-                        ? '0 4px 14px rgba(29, 185, 84, 0.35)'
-                        : 'none',
-                    }}
-                  >
-                    {isExportingPlaylist
-                      ? 'Building Spotify Playlist...'
-                      : 0 < tourStops.length
-                      ? '🎵 Export Playlist to Spotify'
-                      : '🎵 Add 1+ Stops to Export to Spotify'}
-                  </button>
-                )}
-
-                {spotifyStatusError && (
-                  <div
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                      border: '1px solid rgba(239, 68, 68, 0.4)',
-                      color: '#fca5a5',
-                      fontSize: 11,
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    ⚠️ {spotifyStatusError}
-                  </div>
-                )}
-
-                {exportedPlaylistUrl && (
-                  <div
-                    style={{
-                      padding: '9px 11px',
-                      borderRadius: 8,
-                      backgroundColor: 'rgba(29, 185, 84, 0.14)',
-                      border: '1px solid #1db954',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                    }}
-                  >
-                    <div style={{ fontSize: 11, color: '#bbf7d0', fontWeight: 600 }}>
-                      ✓ {exportedPlaylistMeta || 'Spotify Playlist Created!'}
-                    </div>
-                    <a
-                      href={exportedPlaylistUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+              {/* TAB 1: SMART ROUTE BUILDER */}
+              {tourTrayTab === 'BUILDER' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {/* Spotify Connection / Reconnect Banner */}
+                  {!isSpotifyConnected ? (
+                    <button
+                      onClick={handleConnectSpotify}
                       style={{
+                        width: '100%',
+                        padding: '9px 12px',
+                        borderRadius: 8,
+                        border: '1px solid #1db954',
+                        backgroundColor: 'rgba(29, 185, 84, 0.14)',
+                        color: '#4ade80',
                         fontSize: 12,
                         fontWeight: 800,
-                        color: '#1ed760',
-                        textDecoration: 'none',
+                        cursor: 'pointer',
                       }}
                     >
-                      Open Playlist in Spotify ↗
-                    </a>
+                      🎧 Connect Spotify to Import Your Taste & Playlists
+                    </button>
+                  ) : tasteNeedsReconnect ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                        border: '1px solid rgba(245, 158, 11, 0.45)',
+                      }}
+                    >
+                      <div style={{ fontSize: 11, color: '#fde68a', lineHeight: 1.4 }}>
+                        {tasteError ||
+                          'Your current Spotify session lacks read permissions for playlists and top artists.'}
+                      </div>
+                      <button
+                        onClick={handleConnectSpotify}
+                        style={{
+                          width: '100%',
+                          padding: '8px 10px',
+                          borderRadius: 6,
+                          border: 'none',
+                          backgroundColor: '#f59e0b',
+                          color: '#09090b',
+                          fontSize: 12,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        🔄 Reconnect Spotify (Update Permissions)
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: 11,
+                        padding: '6px 10px',
+                        borderRadius: 8,
+                        backgroundColor: 'rgba(29, 185, 84, 0.1)',
+                        border: '1px solid rgba(29, 185, 84, 0.35)',
+                        color: '#86efac',
+                      }}
+                    >
+                      <span>
+                        {tasteLoading
+                          ? 'Loading Spotify taste...'
+                          : `✓ Spotify Synced: ${userPlaylists.length} playlists • ${topArtists.length} top artists`}
+                      </span>
+                      <button
+                        onClick={loadSpotifyTasteProfile}
+                        disabled={tasteLoading}
+                        title="Refresh Spotify playlists"
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#4ade80',
+                          cursor: tasteLoading ? 'wait' : 'pointer',
+                          fontSize: 11,
+                          fontWeight: 700,
+                        }}
+                      >
+                        ↻
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Taste Source Selector */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <label
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        color: '#a1a1aa',
+                      }}
+                    >
+                      Music Taste Source
+                    </label>
+                    <select
+                      value={tasteSource}
+                      onChange={function (e) {
+                        setTasteSource(e.target.value);
+                      }}
+                      style={{
+                        width: '100%',
+                        backgroundColor: '#18181b',
+                        color: '#f4f4f5',
+                        border: '1px solid rgba(255,255,255,0.16)',
+                        borderRadius: 8,
+                        padding: '8px 10px',
+                        fontSize: 12,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <option value="TOP_ARTISTS">
+                        {0 < topArtists.length
+                          ? `Use My Top Artists (${topArtists.length})`
+                          : 'Use My Top Artists (Connect Spotify)'}
+                      </option>
+                      {0 < userPlaylists.length && (
+                        <optgroup label="Your Spotify Playlists">
+                          {userPlaylists.map(function (pl: SpotifyPlaylistSummary) {
+                            return (
+                              <option key={pl.id} value={`PLAYLIST:${pl.id}`}>
+                                {`${pl.name} (${pl.trackCount} tracks)`}
+                              </option>
+                            );
+                          })}
+                        </optgroup>
+                      )}
+                      <option value="MAP_FILTER">Current Map Artist Filter Only</option>
+                    </select>
                   </div>
-                )}
-              </div>
+
+                  {/* Starting Location Selector */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <label
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        color: '#a1a1aa',
+                      }}
+                    >
+                      Starting Location
+                    </label>
+                    <select
+                      value={startLocationMode}
+                      onChange={function (e) {
+                        setStartLocationMode(e.target.value);
+                      }}
+                      style={{
+                        width: '100%',
+                        backgroundColor: '#18181b',
+                        color: '#f4f4f5',
+                        border: '1px solid rgba(255,255,255,0.16)',
+                        borderRadius: 8,
+                        padding: '8px 10px',
+                        fontSize: 12,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <option value="AUTO_BEST_HUB">Auto-Pick Best Hub for My Taste</option>
+                      <option value="MY_GPS">Use My Current GPS Location</option>
+                      <optgroup label="City Hubs">
+                        {CITY_HUB_PRESETS.map(function (hub: CityHubPreset) {
+                          return (
+                            <option key={hub.id} value={hub.id}>
+                              {hub.label}
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+                      <optgroup label="Start at an Existing Pin">
+                        {sortedPinsForStartSelect.map(function (p: NormalizedPin) {
+                          return (
+                            <option key={`start-pin-${p.id}`} value={`PIN:${p.id}`}>
+                              {`${p.title} (${p.artist})`}
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+                    </select>
+                  </div>
+
+                  {/* Time Budget Pills */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <label
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        color: '#a1a1aa',
+                      }}
+                    >
+                      Time Budget (Includes 25m per Stop)
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                      {TIME_BUDGET_PRESETS.map(function (preset: TimeBudgetPreset) {
+                        const active = timeBudgetMinutes === preset.minutes;
+                        return (
+                          <button
+                            key={preset.minutes}
+                            onClick={function () {
+                              setTimeBudgetMinutes(preset.minutes);
+                            }}
+                            title={preset.fullLabel}
+                            style={{
+                              padding: '7px 4px',
+                              borderRadius: 7,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              border: active
+                                ? '1px solid #f59e0b'
+                                : '1px solid rgba(255,255,255,0.1)',
+                              backgroundColor: active
+                                ? 'rgba(245, 158, 11, 0.22)'
+                                : '#18181b',
+                              color: active ? '#fde68a' : '#d4d4d8',
+                            }}
+                          >
+                            {preset.shortLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Travel Mode Toggle */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <label
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        color: '#a1a1aa',
+                      }}
+                    >
+                      Travel Mode
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                      <button
+                        onClick={function () {
+                          setTravelMode('WALKING');
+                        }}
+                        style={{
+                          padding: '7px 8px',
+                          borderRadius: 7,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border:
+                            travelMode === 'WALKING'
+                              ? '1px solid #3b82f6'
+                              : '1px solid rgba(255,255,255,0.1)',
+                          backgroundColor:
+                            travelMode === 'WALKING' ? 'rgba(59, 130, 246, 0.22)' : '#18181b',
+                          color: travelMode === 'WALKING' ? '#bfdbfe' : '#a1a1aa',
+                        }}
+                      >
+                        🚶 Walking (~4.5 km/h)
+                      </button>
+                      <button
+                        onClick={function () {
+                          setTravelMode('DRIVING');
+                        }}
+                        style={{
+                          padding: '7px 8px',
+                          borderRadius: 7,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border:
+                            travelMode === 'DRIVING'
+                              ? '1px solid #10b981'
+                              : '1px solid rgba(255,255,255,0.1)',
+                          backgroundColor:
+                            travelMode === 'DRIVING' ? 'rgba(16, 185, 129, 0.22)' : '#18181b',
+                          color: travelMode === 'DRIVING' ? '#a7f3d0' : '#a1a1aa',
+                        }}
+                      >
+                        🚗 Driving / Transit
+                      </button>
+                    </div>
+                  </div>
+
+                  {tasteError && !tasteNeedsReconnect && (
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                        border: '1px solid rgba(239, 68, 68, 0.4)',
+                        color: '#fca5a5',
+                        fontSize: 11,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      ⚠️ {tasteError}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={handleBuildSmartRoute}
+                    disabled={isBuildingSmartRoute || loading}
+                    style={{
+                      width: '100%',
+                      padding: '11px 12px',
+                      borderRadius: 8,
+                      border: 'none',
+                      backgroundColor: isBuildingSmartRoute ? '#27272a' : '#f59e0b',
+                      color: isBuildingSmartRoute ? '#a1a1aa' : '#09090b',
+                      fontSize: 13,
+                      fontWeight: 800,
+                      cursor: isBuildingSmartRoute ? 'not-allowed' : 'pointer',
+                      boxShadow: isBuildingSmartRoute
+                        ? 'none'
+                        : '0 4px 14px rgba(245, 158, 11, 0.35)',
+                    }}
+                  >
+                    {isBuildingSmartRoute
+                      ? smartBuilderStatus || 'Building Smart Route...'
+                      : '✨ Build My Route'}
+                  </button>
+                </div>
+              )}
+
+              {/* TAB 2: ITINERARY, SUGGESTIONS & EXPORTS */}
+              {tourTrayTab === 'ITINERARY' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                        color: isRouteOptimized ? '#34d399' : '#a1a1aa',
+                      }}
+                    >
+                      {isRouteOptimized
+                        ? '✓ Personalized Route Ready'
+                        : 'Tour Bus Itinerary'}
+                    </span>
+                    {0 < tourStops.length && (
+                      <button
+                        onClick={handleClearTourStops}
+                        style={{
+                          background: 'rgba(239, 68, 68, 0.15)',
+                          border: '1px solid rgba(239, 68, 68, 0.4)',
+                          color: '#f87171',
+                          fontSize: 11,
+                          fontWeight: 600,
+                          padding: '3px 8px',
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Clear All
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Route Duration / Distance Summary Banner */}
+                  {smartRouteSummary && 0 < tourStops.length && (
+                    <div
+                      style={{
+                        padding: '9px 11px',
+                        borderRadius: 8,
+                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                      }}
+                    >
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#6ee7b7' }}>
+                        {smartRouteSummary.budgetMinutes > 0
+                          ? `${formatDurationMinutes(
+                              smartRouteSummary.totalDurationMinutes
+                            )} of ${formatDurationMinutes(
+                              smartRouteSummary.budgetMinutes
+                            )} budget`
+                          : `${formatDurationMinutes(
+                              smartRouteSummary.totalDurationMinutes
+                            )} estimated total`}{' '}
+                        • {smartRouteSummary.totalDistanceKm.toFixed(1)} km
+                      </div>
+                      <div style={{ fontSize: 10, color: '#a7f3d0', lineHeight: 1.4 }}>
+                        {`${smartRouteSummary.travelMode === 'WALKING' ? 'Walking' : 'Driving'} ${formatDurationMinutes(
+                          smartRouteSummary.totalTravelMinutes
+                        )} + Stops ${formatDurationMinutes(smartRouteSummary.totalDwellMinutes)}`}
+                        <br />
+                        {`Start: ${smartRouteSummary.startLabel} • ${smartRouteSummary.sourceLabel}`}
+                      </div>
+                    </div>
+                  )}
+
+                  {smartRouteSummary && smartRouteSummary.noticeMessage && (
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                        border: '1px solid rgba(245, 158, 11, 0.4)',
+                        color: '#fde68a',
+                        fontSize: 11,
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      ℹ️ {smartRouteSummary.noticeMessage}
+                    </div>
+                  )}
+
+                  {tourStops.length === 0 ? (
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: '#71717a',
+                        padding: '8px 0',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      Use the <strong style={{ color: '#fde68a' }}>Smart Builder</strong> tab to
+                      auto-generate a route from your Spotify taste, or click pins on the map and
+                      tap <strong style={{ color: '#e4e4e7' }}>➕ Add to Tour Bus</strong>.
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        maxHeight: 205,
+                        overflowY: 'auto',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      {tourStops.map(function (stop, index) {
+                        const meta = smartStopMetaById[String(stop.id)];
+                        const badgeStyle = getMatchBadgeStyle(meta ? meta.matchTag : 'MANUAL');
+
+                        return (
+                          <div
+                            key={stop.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                              backgroundColor: '#18181c',
+                              border: isRouteOptimized
+                                ? '1px solid rgba(245, 158, 11, 0.28)'
+                                : '1px solid rgba(255, 255, 255, 0.08)',
+                              borderRadius: 8,
+                              padding: '8px 10px',
+                            }}
+                          >
+                            <div
+                              onClick={function () {
+                                setSelectedPin(stop);
+                                if (mapRef.current) {
+                                  mapRef.current.flyTo({
+                                    center: [stop.lng, stop.lat],
+                                    zoom: 14.5,
+                                    duration: 900,
+                                  });
+                                }
+                              }}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: 8,
+                                minWidth: 0,
+                                flex: 1,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: 21,
+                                  height: 21,
+                                  marginTop: 2,
+                                  borderRadius: '50%',
+                                  backgroundColor: isRouteOptimized ? '#10b981' : '#f59e0b',
+                                  color: '#09090b',
+                                  fontSize: 11,
+                                  fontWeight: 800,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {index + 1}
+                              </span>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div
+                                  style={{
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    color: '#f4f4f5',
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                  }}
+                                >
+                                  {stop.title}
+                                </div>
+                                <div style={{ fontSize: 10, color: '#a1a1aa', marginTop: 1 }}>
+                                  {`${stop.artist}${
+                                    stop.songOrAlbum ? ` • ${stop.songOrAlbum}` : ''
+                                  }`}
+                                </div>
+                                {meta && (
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      flexWrap: 'wrap',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                      marginTop: 5,
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        fontSize: 9,
+                                        fontWeight: 700,
+                                        padding: '2px 6px',
+                                        borderRadius: 999,
+                                        backgroundColor: badgeStyle.bg,
+                                        border: `1px solid ${badgeStyle.border}`,
+                                        color: badgeStyle.color,
+                                      }}
+                                    >
+                                      {meta.matchLabel}
+                                    </span>
+                                    <span style={{ fontSize: 9, color: '#71717a' }}>
+                                      {0 < meta.legDistanceKm
+                                        ? `${meta.legDistanceKm.toFixed(1)} km (${meta.legTravelMinutes}m) + ${meta.dwellMinutes}m stop`
+                                        : `Start • ${meta.dwellMinutes}m stop`}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <button
+                              onClick={function () {
+                                handleRemoveTourStop(stop.id);
+                              }}
+                              title="Remove stop"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                color: '#71717a',
+                                cursor: 'pointer',
+                                fontSize: 13,
+                                padding: '2px 4px',
+                              }}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Route Action Buttons */}
+                  {isRouteOptimized && canOptimizeRoute ? (
+                    <button
+                      onClick={handleExportDirections}
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        border: 'none',
+                        backgroundColor: '#10b981',
+                        color: '#052e16',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        textAlign: 'center',
+                        boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)',
+                      }}
+                    >
+                      🗺️ Export Directions to Google Maps ↗
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handleOptimizeRoute}
+                      disabled={!canOptimizeRoute}
+                      style={{
+                        width: '100%',
+                        padding: '10px 12px',
+                        borderRadius: 8,
+                        border: canOptimizeRoute
+                          ? 'none'
+                          : '1px solid rgba(255, 255, 255, 0.1)',
+                        backgroundColor: canOptimizeRoute ? '#f59e0b' : '#27272a',
+                        color: canOptimizeRoute ? '#09090b' : '#71717a',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: canOptimizeRoute ? 'pointer' : 'not-allowed',
+                        textAlign: 'center',
+                      }}
+                    >
+                      {canOptimizeRoute
+                        ? '✨ Generate Optimized Route'
+                        : '✨ Add 2+ Stops to Optimize Route'}
+                    </button>
+                  )}
+
+                  {/* Suggested Artists Based on Taste */}
+                  {0 < suggestedArtists.length && (
+                    <div
+                      style={{
+                        paddingTop: 8,
+                        borderTop: '1px solid rgba(255,255,255,0.08)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          color: '#d8b4fe',
+                        }}
+                      >
+                        Artists Suggested Based on Your Taste
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                        {suggestedArtists.map(function (rec: RecommendedArtistSummary) {
+                          return (
+                            <button
+                              key={rec.artist}
+                              onClick={function () {
+                                handleSelectSuggestedArtist(rec.artist);
+                              }}
+                              title={`Filter map to ${rec.artist}`}
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 700,
+                                padding: '4px 8px',
+                                borderRadius: 999,
+                                cursor: 'pointer',
+                                border:
+                                  rec.reason === 'Your Taste'
+                                    ? '1px solid rgba(245, 158, 11, 0.45)'
+                                    : '1px solid rgba(168, 85, 247, 0.45)',
+                                backgroundColor:
+                                  rec.reason === 'Your Taste'
+                                    ? 'rgba(245, 158, 11, 0.14)'
+                                    : 'rgba(168, 85, 247, 0.14)',
+                                color: rec.reason === 'Your Taste' ? '#fde68a' : '#e9d5ff',
+                              }}
+                            >
+                              {`${rec.artist} (${rec.pinCount})`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Top Spotify Artists Not Yet in Supabase (Scrape Next) */}
+                  {0 < missingFromMapArtists.length && (
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        backgroundColor: 'rgba(255,255,255,0.04)',
+                        border: '1px solid rgba(255,255,255,0.08)',
+                        fontSize: 10,
+                        lineHeight: 1.45,
+                        color: '#a1a1aa',
+                      }}
+                    >
+                      <strong style={{ color: '#e4e4e7' }}>
+                        Missing from VerseMap (scrape next in extractor.py):
+                      </strong>{' '}
+                      {missingFromMapArtists.join(', ')}
+                    </div>
+                  )}
+
+                  {/* SPOTIFY MAP-TO-PLAYLIST EXPORT SECTION */}
+                  <div
+                    style={{
+                      marginTop: 2,
+                      paddingTop: 10,
+                      borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                    }}
+                  >
+                    {!isSpotifyConnected ? (
+                      <button
+                        onClick={handleConnectSpotify}
+                        style={{
+                          width: '100%',
+                          padding: '10px 12px',
+                          borderRadius: 8,
+                          border: '1px solid #1db954',
+                          backgroundColor: 'rgba(29, 185, 84, 0.14)',
+                          color: '#1ed760',
+                          fontSize: 12,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          textAlign: 'center',
+                        }}
+                      >
+                        🎧 Connect Spotify to Export Playlist
+                      </button>
+                    ) : (
+                      <button
+                        onClick={function () {
+                          handleExportSpotifyPlaylist(tourStops);
+                        }}
+                        disabled={!canExportSpotify}
+                        style={{
+                          width: '100%',
+                          padding: '10px 12px',
+                          borderRadius: 8,
+                          border: canExportSpotify
+                            ? 'none'
+                            : '1px solid rgba(255, 255, 255, 0.1)',
+                          backgroundColor: canExportSpotify ? '#1db954' : '#27272a',
+                          color: canExportSpotify ? '#052e16' : '#71717a',
+                          fontSize: 12,
+                          fontWeight: 800,
+                          cursor: canExportSpotify ? 'pointer' : 'not-allowed',
+                          textAlign: 'center',
+                          boxShadow: canExportSpotify
+                            ? '0 4px 14px rgba(29, 185, 84, 0.35)'
+                            : 'none',
+                        }}
+                      >
+                        {isExportingPlaylist
+                          ? 'Building Spotify Playlist...'
+                          : 0 < tourStops.length
+                          ? '🎵 Export Playlist to Spotify'
+                          : '🎵 Add 1+ Stops to Export to Spotify'}
+                      </button>
+                    )}
+
+                    {spotifyStatusError && (
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                          border: '1px solid rgba(239, 68, 68, 0.4)',
+                          color: '#fca5a5',
+                          fontSize: 11,
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        ⚠️ {spotifyStatusError}
+                      </div>
+                    )}
+
+                    {exportedPlaylistUrl && (
+                      <div
+                        style={{
+                          padding: '9px 11px',
+                          borderRadius: 8,
+                          backgroundColor: 'rgba(29, 185, 84, 0.14)',
+                          border: '1px solid #1db954',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 4,
+                        }}
+                      >
+                        <div style={{ fontSize: 11, color: '#bbf7d0', fontWeight: 600 }}>
+                          ✓ {exportedPlaylistMeta || 'Spotify Playlist Created!'}
+                        </div>
+                        <a
+                          href={exportedPlaylistUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 800,
+                            color: '#1ed760',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          Open Playlist in Spotify ↗
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -2805,6 +4407,7 @@ export default function VerseMapPage() {
         </div>
       )}
 
+      {/* MAP CANVAS */}
       <MapboxMap
         ref={mapRef}
         initialViewState={INITIAL_MAP_VIEW}
@@ -3012,6 +4615,7 @@ export default function VerseMapPage() {
         })}
       </MapboxMap>
 
+      {/* PIN DETAIL DRAWER */}
       {selectedPin && (
         <aside
           style={{

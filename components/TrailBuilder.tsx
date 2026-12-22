@@ -73,7 +73,7 @@ export default function TrailBuilder() {
   const spotify = spotifyStore.use((state) => state);
   const built = builtStore.use((trail) => trail);
   const [pickedTaste, setTaste] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [chosen, setPicked] = useState<string[]>([]);
   const [showsAllArtists, setShowsAllArtists] = useState(false);
   const [start, setStart] = useState('auto');
   const [budget, setBudget] = useState(180);
@@ -89,9 +89,24 @@ export default function TrailBuilder() {
     for (const pin of pins) counts.set(pin.artist, (counts.get(pin.artist) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([artist]) => artist);
   }, [pins]);
+  // A link can name an artist who is not on the map. There is no chip for that, so it does not count.
+  const picked = chosen.filter((artist) => artists.includes(artist));
   const byName = useMemo(() => [...pins].sort((a, b) => a.name.localeCompare(b.name)), [pins]);
 
   useEffect(restoreBuilt, []);
+
+  // "Build a trail for this artist" links here with ?artist=. It is read once and then dropped from
+  // the address, so coming back to this page keeps whatever was picked since.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const artist = url.searchParams.get('artist');
+    if (!artist) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server draws this page without the query
+    setTaste('artists');
+    setPicked([artist]);
+    url.searchParams.delete('artist');
+    window.history.replaceState(null, '', url);
+  }, []);
 
   async function build() {
     setError(null);

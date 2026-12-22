@@ -169,6 +169,20 @@ export function listTrails(pins: NormalizedPin[], limit = Infinity): Trail[] {
   return trails;
 }
 
+/** What a row without an artist is filed under. It has no page. */
+export const UNKNOWN_ARTIST = 'Unknown artist';
+
+/** The city guide, or the map for a name with no Latin letters, which has no slug and so no page. */
+export function cityHref(city: string): string {
+  const slug = toSlug(city);
+  return slug ? `/city/${slug}` : `/explore?city=${encodeURIComponent(city)}`;
+}
+
+export function artistHref(artist: string): string {
+  const slug = artist === UNKNOWN_ARTIST ? '' : toSlug(artist);
+  return slug ? `/artist/${slug}` : `/explore?artist=${encodeURIComponent(artist)}`;
+}
+
 export function toSlug(text: string): string {
   return text
     .normalize('NFKD')

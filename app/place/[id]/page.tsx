@@ -8,12 +8,14 @@ import PinCard from '../../../components/PinCard';
 import PlaceBand from '../../../components/PlaceBand';
 import SaveButton from '../../../components/SaveButton';
 import { getPin, getPins } from '../../../lib/cachedPins';
-import { listNearby, photosFirst } from '../../../lib/discover';
+import { artistHref, cityHref, listNearby, photosFirst } from '../../../lib/discover';
 import { describeSong } from '../../../lib/pinData';
 import { buildGoogleMapsUrl } from '../../../lib/routing';
 
 const PREBUILT = 100;
 const RELATED = 4;
+/** The padding only makes it easier to tap. */
+const QUIET_LINK = 'py-2.5 underline decoration-line decoration-2 underline-offset-4 hover:text-plaque hover:decoration-plaque';
 
 export async function generateStaticParams() {
   const pins = photosFirst(await getPins()).slice(0, PREBUILT);
@@ -76,10 +78,7 @@ async function Place({ params }: Pick<PageProps<'/place/[id]'>, 'params'>) {
           <div>
             <h1 className="title text-[40px] leading-[1.06] md:text-[56px] xl:text-[68px]">{pin.name}</h1>
             <p className="mt-4 text-lg leading-7 md:text-xl">
-              <Link
-                href={`/explore?artist=${encodeURIComponent(pin.artist)}`}
-                className="font-semibold text-plaque underline underline-offset-4"
-              >
+              <Link href={artistHref(pin.artist)} className={`font-semibold ${QUIET_LINK}`}>
                 {pin.artist}
               </Link>
               {pin.songOrAlbum && `, ${pin.songOrAlbum}`}
@@ -91,7 +90,12 @@ async function Place({ params }: Pick<PageProps<'/place/[id]'>, 'params'>) {
                   <span className="rounded-full bg-mist px-4 py-2 font-semibold text-plaque">{pin.visitorStatus}</span>
                 )}
                 {pin.city && (
-                  <span className="text-muted">{[pin.city, pin.country].filter(Boolean).join(', ')}</span>
+                  <span className="text-muted">
+                    <Link href={cityHref(pin.city)} className={QUIET_LINK}>
+                      {pin.city}
+                    </Link>
+                    {pin.country && `, ${pin.country}`}
+                  </span>
                 )}
               </p>
             )}

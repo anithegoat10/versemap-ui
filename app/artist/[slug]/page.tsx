@@ -8,7 +8,7 @@ import PinPicture from '../../../components/PinPicture';
 import PlayButton from '../../../components/PlayButton';
 import SaveButton from '../../../components/SaveButton';
 import { getPins } from '../../../lib/cachedPins';
-import { toSlug } from '../../../lib/discover';
+import { cityHref } from '../../../lib/discover';
 import { buildArtistDossier, countPlaces, listArtistSlugs, listNames } from '../../../lib/editorial-hubs';
 import type { NormalizedPin, PinCategory } from '../../../lib/types';
 
@@ -78,7 +78,6 @@ async function Artist({ params }: Pick<Props, 'params'>) {
               {years && `, with music from ${years}`}.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              {/* shortcut: the trail builder does not read `artist` yet, so the visitor picks the artist there; remove the hint below once it does */}
               <Link href={`/trails?artist=${query}#build`} className="btn btn-solid">
                 Build a trail for this artist
               </Link>
@@ -86,9 +85,6 @@ async function Artist({ params }: Pick<Props, 'params'>) {
                 See every place on the map
               </Link>
             </div>
-            <p className="mt-4 max-w-[46ch] text-muted">
-              In the trail builder, pick {name}, where you start and how long you have.
-            </p>
           </div>
           <figure>
             <PinPicture
@@ -114,7 +110,7 @@ async function Artist({ params }: Pick<Props, 'params'>) {
               {cities.map((city) => (
                 <li key={city.name}>
                   <Link
-                    href={`/city/${toSlug(city.name)}`}
+                    href={cityHref(city.name)}
                     className="flex min-h-14 items-center justify-between gap-4 border-t border-line py-2 hover:text-plaque"
                   >
                     <span className="title text-[24px] leading-tight md:text-[28px]">{city.name}</span>

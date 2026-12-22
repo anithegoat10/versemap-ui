@@ -1,6 +1,6 @@
 // The data behind the city guides (/city/[slug]) and artist dossiers (/artist/[slug]).
 import { cacheLife } from 'next/cache';
-import { listCities, listTrails, photosFirst, toSlug } from './discover';
+import { UNKNOWN_ARTIST, listCities, listTrails, photosFirst, toSlug } from './discover';
 import type { MusicCity, Trail } from './discover';
 import { resizePhoto } from './pinData';
 import type { NormalizedPin } from './types';
@@ -30,8 +30,6 @@ export interface ArtistDossier {
   cities: MusicCity[];
   decades: PinGroup[];
 }
-
-const UNKNOWN_ARTIST = 'Unknown artist';
 
 export function buildCityGuide(pins: NormalizedPin[], slug: string): CityGuide | null {
   const city = listCities(pins).find(({ name }) => toSlug(name) === slug);

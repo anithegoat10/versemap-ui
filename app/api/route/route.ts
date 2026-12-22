@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getPin, getPins } from '../../../lib/cachedPins';
-import { ROUTE_CACHE_SECONDS, RouteError, getStreetLegs } from '../../../lib/directions';
+import { RouteError, getStreetLegs } from '../../../lib/directions';
 import { MAX_STREET_STOPS } from '../../../lib/routing';
 import type { NormalizedPin, RouteApiResponse } from '../../../lib/types';
 
+/** Mapbox does not allow its routes to be cached. See lib/directions.ts. */
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
 function fail(error: string, status: number) {
-  return NextResponse.json<RouteApiResponse>({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json<RouteApiResponse>({ error }, { status, headers: NO_STORE });
 }
 
 /** GET /api/route?mode=walking&stops=id1,id2. Takes ids, not coordinates, so it only spends quota on our own pins. */
@@ -24,10 +27,7 @@ export async function GET(request: NextRequest) {
     const stops = await Promise.all(ids.map((id) => pins.find((pin) => pin.id === id) ?? getPin(id)));
     if (stops.includes(null)) return fail('One of these landmarks is no longer on the map.', 404);
     const legs = await getStreetLegs(stops as NormalizedPin[], mode === 'walking' ? 'WALKING' : 'DRIVING');
-    return NextResponse.json<RouteApiResponse>(
-      { legs },
-      { headers: { 'Cache-Control': `public, max-age=${Math.min(3600, ROUTE_CACHE_SECONDS)}, s-maxage=${ROUTE_CACHE_SECONDS}` } }
-    );
+    return NextResponse.json<RouteApiResponse>({ legs }, { headers: NO_STORE });
   } catch (error) {
     if (error instanceof RouteError) return fail(`${error.message}.`, error.status);
     console.error('[route]', error);

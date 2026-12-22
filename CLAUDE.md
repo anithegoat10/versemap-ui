@@ -37,7 +37,7 @@ Shared state and data:
 - `lib/pins.ts`: reads `pins` from Supabase. Lists (`NormalizedPin`) leave out the long texts; `PinDetails` has them. A new list field must be added to `LIST_COLUMNS`. Explore searches the stories in the database (`fetchStoryIds`). `lib/pinData.ts`: row normalization, duplicate rules, photo credits, iTunes lookup for missing artwork or audio. Lore and verse timings live in the Supabase `pins` table, not in code
 - `lib/mapLayout.ts`: keeps numbered map markers from covering each other
 - `lib/routing.ts`: distance, taste scoring, itinerary engine, GPS request, Google Maps URLs
-- `app/api/route/route.ts` + `lib/directions.ts`: Mapbox street routes by pin id, 2 to 25 stops, cached for `ROUTE_CACHE_SECONDS`. `lib/useStreetRoute.ts` falls back to straight, dashed lines
+- `app/api/route/route.ts` + `lib/directions.ts`: Mapbox street routes by pin id, 2 to 25 stops, never cached because Mapbox's terms forbid it. `lib/useStreetRoute.ts` falls back to straight, dashed lines
 - `lib/types.ts`: shared interfaces and constants
 - `app/api/spotify/*/route.ts`: `login`, `callback`, `profile-taste`, `playlist-tracks`, `export-playlist`
 - `app/admin-triage/page.tsx` + `components/AdminQueue.tsx`: login screen and review queue that moves `pending_pins` rows to `pins`

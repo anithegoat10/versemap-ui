@@ -92,5 +92,185 @@
         "transition": "Leaving the Menlove Avenue house, the walk finishes on Church Road at St. Peter’s Church because its parish hall hosted the 1957 meeting between John Lennon and Paul McCartney during a Quarrymen show."
       }
     ]
+  },
+  {
+    "slug": "hollywood-recording-spaces-and-venues",
+    "title": "Hollywood recording spaces and venues",
+    "years": "1964 to 2017",
+    "description": "This route visits legendary performance halls, historic recording complexes, and commemorative landmarks across Hollywood. Each stop connects famous rock, soul, and folk artists with the settings where they recorded and performed between 1964 and 2017.",
+    "stops": [
+      {
+        "id": "a5105574-6f1f-4cb0-865a-6af8e64d8a22",
+        "title": "Hollywood Bowl",
+        "transition": "The walk opens at the Hollywood Bowl, a historic outdoor amphitheatre where The Beatles performed iconic live shows during their mid 1960s tours."
+      },
+      {
+        "id": "f7fdd43a-ac0b-46eb-b8be-99c6ecce91d2",
+        "title": "Sunset Sound",
+        "transition": "From the Bowl, the tour heads down to Sunset Sound on West Sunset Boulevard, where Joni Mitchell recorded her album Song to a Seagull in a converted automotive repair facility."
+      },
+      {
+        "id": "1ad8cd95-e5f2-474c-a509-9244382ea736",
+        "title": "Avalon Hollywood",
+        "transition": "The next stop is Avalon Hollywood on Vine Street, a Spanish Baroque style venue that hosted the final performance of the Ramones in August 1996."
+      },
+      {
+        "id": "4284f216-38e7-4de6-873f-2d60f4878a98",
+        "title": "Capitol Studios",
+        "transition": "Close by is Capitol Studios inside the landmark tower, where Bob Dylan recorded albums of traditional standards in Studio B."
+      },
+      {
+        "id": "f139bfea-069d-45b2-9ddb-60112e79f3e1",
+        "title": "Otis Redding Plaque",
+        "transition": "From the tower, the tour continues to a star on the Hollywood Walk of Fame with a plaque commemorating Otis Redding."
+      },
+      {
+        "id": "564a21cf-5aea-4f22-a6f7-7dea6494aa85",
+        "title": "Hollywood Palladium",
+        "transition": "The walk then turns to the Hollywood Palladium on West Sunset Boulevard, an Art Deco theater where the Grateful Dead performed four historic concerts."
+      },
+      {
+        "id": "889647d7-3ddb-4bf6-af4e-1b639701f9d0",
+        "title": "Ocean Way Recording (\"Wildflowers\")",
+        "transition": "The tour concludes at Ocean Way Recording, where Tom Petty recorded music for Wildflowers."
+      }
+    ]
+  },
+  {
+    "slug": "west-hollywood-sunset-strip-music-landmarks",
+    "title": "West Hollywood Sunset Strip music landmarks",
+    "years": "1966 to 1976",
+    "description": "This route explores the clubs, homes, and landmarks around West Hollywood that defined Southern California music from 1966 to 1976. Featured stops showcase hillside songwriting, legendary Sunset Strip concert venues, and iconic album art locations.",
+    "stops": [
+      {
+        "id": "d80c227c-e482-4358-90d6-b1d6f9a54351",
+        "title": "1546 Blue Jay Way — Hollywood Hills House",
+        "transition": "The tour starts high in the Hollywood Hills at 1546 Blue Jay Way, where George Harrison wrote his psychedelic song on a Hammond organ in August 1967."
+      },
+      {
+        "id": "5f137dc4-234d-4c59-bf12-6a005fdcdcfb",
+        "title": "London Fog",
+        "transition": "Moving down from the hillside property to North Clark Street, the path reaches London Fog, where The Doors played their early formative gigs on the Sunset Strip."
+      },
+      {
+        "id": "47088cae-98fd-49d5-b0ae-167fd1b96b49",
+        "title": "Whisky a Go Go",
+        "transition": "Staying along the Sunset Strip the walk arrives at Whisky a Go Go, where Otis Redding recorded live performances in West Hollywood."
+      },
+      {
+        "id": "8101b8d4-9e85-4adb-9f21-8a29c1c2e677",
+        "title": "Roxy Theatre",
+        "transition": "Continuing along West Sunset Boulevard, the tour visits the Roxy Theatre, where Neil Young performed during the venue’s opening days and recorded a live album."
+      },
+      {
+        "id": "1e8cafef-9502-43a1-a148-e3a4db1a6797",
+        "title": "The Troubadour",
+        "transition": "Leaving the Strip for Santa Monica Boulevard, the next stop is The Troubadour, where Glenn Frey and Don Henley of the Eagles first met in 1970."
+      },
+      {
+        "id": "8f60c1cf-bd5e-4aa6-814a-806fc0f862e9",
+        "title": "The Beverly Hills Hotel",
+        "transition": "Leaving The Troubadour, the final stretch leads to The Beverly Hills Hotel, whose facade was photographed for the 1976 Eagles album cover Hotel California."
+      }
+    ]
+  },
+  {
+    "slug": "nashville-music-row-and-downtown-landmarks",
+    "title": "Nashville Music Row and downtown landmarks",
+    "years": "1958 to 2013",
+    "description": "This route guides visitors through historic recording studios and museums across Nashville that defined country and rock music from 1958 to 2013. Stops explore historic studio sessions on Music Row and dedicated collections honoring legendary artists.",
+    "stops": [
+      {
+        "id": "23b35692-a542-4af8-8cab-6cf717d47688",
+        "title": "Quad Studios Nashville",
+        "transition": "The tour opens on Music Row at Quad Studios Nashville, where Neil Young recorded his album Harvest and the song Heart of Gold."
+      },
+      {
+        "id": "d215192d-0be3-40ed-a5a6-8e5a3a44b0df",
+        "title": "Historic Columbia Studio A (34 Music Square E)",
+        "transition": "Staying on Music Row, the path moves to historic Columbia Studio A at 34 Music Square East, where Bob Dylan recorded Blonde on Blonde in 1966 and Nashville Skyline in 1969."
+      },
+      {
+        "id": "75c67588-2021-4237-a2bb-c394fdef4028",
+        "title": "RCA Studio B",
+        "transition": "Also on Music Row, the next stop is RCA Studio B, where Elvis Presley recorded over two hundred songs."
+      },
+      {
+        "id": "c73b37ca-5d1d-4ba6-bfb8-b61d886424ea",
+        "title": "Johnny Cash Museum",
+        "transition": "Leaving Music Row for Downtown Nashville, the walk ends at the Johnny Cash Museum on 3rd Avenue South, which opened in 2013 to showcase the world’s largest collection of Cash memorabilia."
+      }
+    ]
+  },
+  {
+    "slug": "seattle-rock-history-and-venues",
+    "title": "Seattle rock history and venues",
+    "years": "1964 to 1993",
+    "description": "This tour explores iconic music locations across Seattle that shaped rock history. Visitors can trace the legacy of major icons from local tributes to famous performance and recording spaces.",
+    "stops": [
+      {
+        "id": "830fb31f-6230-4b90-af9e-e798d32b1644",
+        "title": "The Electric Lady Studio Guitar",
+        "transition": "The walk begins at The Electric Lady Studio Guitar, a life size bronze sculpture of Jimi Hendrix playing a Stratocaster in the city where he grew up."
+      },
+      {
+        "id": "34494508-3bcc-4a4e-9d33-58716a9d657a",
+        "title": "Studio X (former Belltown site)",
+        "transition": "Leaving the public tribute to Hendrix, the path leads to the former Belltown site of Studio X, which moved away in 2018. Nirvana remixed two songs for In Utero here in 1993, when members of Heart owned the studio."
+      },
+      {
+        "id": "13f6e15e-0ee3-4b1d-96ce-3e7285364598",
+        "title": "The Crocodile (original site)",
+        "transition": "From there, the journey continues to 2200 2nd Avenue at Blanchard Street, the original site of The Crocodile, where Nirvana played a secret opening set in 1992. There are no shows at this address now: the venue moved to 2505 1st Avenue in 2021."
+      },
+      {
+        "id": "c7e1d941-ff1c-4bce-91d2-29055928d1e2",
+        "title": "The Edgewater",
+        "transition": "The final stop brings the route to The Edgewater on Elliott Bay, moving from local music venues to the waterfront hotel where The Beatles stayed during their 1964 visit."
+      }
+    ]
+  },
+  {
+    "slug": "midtown-manhattan-studios-and-historic-stages",
+    "title": "Midtown Manhattan studios and historic stages",
+    "years": "1965 to 1999",
+    "description": "This walk explores legendary recording rooms, concert auditoriums, and broadcast venues located in Midtown Manhattan. These sites represent places where major musicians recorded milestone songs and gave historic live shows between 1965 and 1999.",
+    "stops": [
+      {
+        "id": "33c7d993-23f2-4586-ba24-b4ea26b9a0fc",
+        "title": "Power Station, New York City (\"Hungry Heart\")",
+        "transition": "The tour opens on West 53rd Street at Power Station, a converted power plant where Bruce Springsteen recorded music for The River and Born in the U.S.A."
+      },
+      {
+        "id": "d188acc4-8423-47d1-8e8a-b8f389e8bc50",
+        "title": "Carnegie Hall",
+        "transition": "The next stop is Carnegie Hall on Seventh Avenue, where Billy Joel recorded a live album inside the world famous concert hall."
+      },
+      {
+        "id": "6d365e51-4862-4576-90ba-a6c8871a7b27",
+        "title": "Columbia Records Studio A (799 Seventh Avenue)",
+        "transition": "Down Seventh Avenue is Columbia Records Studio A at 799 Seventh Avenue, where Bob Dylan recorded Like a Rolling Stone in June 1965."
+      },
+      {
+        "id": "c59fa543-aeb0-455d-a26f-b5c2267ca0a4",
+        "title": "CBS Studio Building",
+        "transition": "Heading east, the walk reaches the CBS Studio Building at 49 East 52nd Street, where Simon and Garfunkel recorded key material."
+      },
+      {
+        "id": "102c7339-25a8-4692-8c3f-68e8e604454b",
+        "title": "Chung King Studios",
+        "transition": "The route then turns south to West 37th Street and Chung King Studios, a renowned hip hop facility where David Bowie also recorded."
+      },
+      {
+        "id": "57cab6f1-4965-4371-b51d-d16599e8b351",
+        "title": "Madison Square Garden",
+        "transition": "From there, the walk continues to Madison Square Garden at 4 Pennsylvania Plaza, where the Grateful Dead performed dozens of concerts over fifteen years."
+      },
+      {
+        "id": "5c02e5dc-bdaf-4dd8-896b-0c6612e3f92e",
+        "title": "Manhattan Center",
+        "transition": "The walk ends at the Manhattan Center on West 34th Street, where David Bowie recorded his VH1 Storytellers television special."
+      }
+    ]
   }
 ]

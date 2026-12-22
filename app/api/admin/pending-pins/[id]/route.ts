@@ -14,7 +14,16 @@ const LIVE_COLUMNS: (keyof PendingPin)[] = [
   'city', 'country', 'neighborhood', 'street_address', 'place_image_url', 'place_image_attribution',
   'visitor_status', 'visitor_tip', 'lyric_excerpt', 'granularity',
 ];
-const TEXT_LIMITS = { lyric_quote: 5000, visitor_tip: 1000 };
+/** What may be corrected, with its name for the reviewer and its longest length. */
+const TEXT_FIELDS = {
+  title: ['The title', 200],
+  street_address: ['The street address', 200],
+  neighborhood: ['The neighborhood', 200],
+  city: ['The city', 200],
+  place_image_url: ['The photo address', 1000],
+  visitor_tip: ['The visitor tip', 1000],
+  lyric_quote: ['The story', 5000],
+} as const;
 /** A little more than 250 m of latitude, to narrow the search before measuring. */
 const NEARBY_DEGREES = 0.003;
 
@@ -39,13 +48,16 @@ function readEdits(text: string): PendingPinEdits | string {
     }
     Object.assign(edits, { lat, lng });
   }
-  for (const key of ['lyric_quote', 'visitor_tip'] as const) {
+  for (const key of Object.keys(TEXT_FIELDS) as (keyof typeof TEXT_FIELDS)[]) {
     const value = texts[key];
     if (value === undefined) continue;
-    if (typeof value !== 'string' || TEXT_LIMITS[key] < value.length) {
-      return `${key === 'visitor_tip' ? 'The visitor tip' : 'The story'} must be text of at most ${TEXT_LIMITS[key]} characters.`;
-    }
+    const [name, limit] = TEXT_FIELDS[key];
+    if (typeof value !== 'string' || limit < value.length) return `${name} must be text of at most ${limit} characters.`;
     edits[key] = value.trim();
+  }
+  if (edits.title === '') return 'The title cannot be empty.';
+  if (edits.place_image_url && !/^https:\/\/\S+$/.test(edits.place_image_url)) {
+    return 'The photo address must start with https://.';
   }
   return edits;
 }
@@ -67,14 +79,18 @@ export async function POST(req: Request, ctx: Context) {
     if (!pending.data) return adminError('This pin is no longer in the queue. Refresh the list.', 404);
 
     const queued = pending.data as QueuedPin;
-    if (edits.visitor_tip && !('visitor_tip' in queued)) {
-      return adminError('Visitor tips need migration 002. Run it in the Supabase SQL Editor, then approve again.', 409);
+    if (Object.entries(edits).some(([key, value]) => value && !(key in queued))) {
+      return adminError('This edit needs migration 002. Run it in the Supabase SQL Editor, then approve again.', 409);
     }
     const pin: QueuedPin = Object.fromEntries(
       LIVE_COLUMNS.filter((column) => column in queued).map((column) => [column, queued[column]])
     );
     for (const [key, value] of Object.entries(edits)) {
       if (key in queued) Object.assign(pin, { [key]: value === '' ? null : value });
+    }
+    // The stored credit belongs to the old photo.
+    if (edits.place_image_url !== undefined && edits.place_image_url !== (queued.place_image_url ?? '')) {
+      pin.place_image_attribution = null;
     }
     const { title, artist, lat, lng } = pin;
     if (!title || !artist || !lat || !lng) {

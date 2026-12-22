@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
-import AdminQueue from '../../components/AdminQueue';
+import TriageStudio from '../../components/triage/TriageStudio';
 
 export const metadata: Metadata = { title: 'Review queue', robots: { index: false } };
 
 export default function AdminTriagePage() {
   return (
-    <div className="page pt-10 md:pt-14">
-      <AdminQueue />
+    <div className="page pt-8 md:pt-10">
+      <TriageStudio />
     </div>
   );
 }

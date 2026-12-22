@@ -43,7 +43,8 @@ Shared state and data:
 - `app/api/route/route.ts` + `lib/directions.ts`: Mapbox street routes by pin id, 2 to 25 stops, never cached because Mapbox's terms forbid it. `lib/useStreetRoute.ts` falls back to straight, dashed lines
 - `lib/types.ts`: shared interfaces and constants
 - `app/api/spotify/*/route.ts`: `login`, `callback`, `profile-taste`, `playlist-tracks`, `export-playlist`
-- `app/admin-triage/page.tsx` + `components/AdminQueue.tsx`: login screen and review queue that moves `pending_pins` rows to `pins`
+- `app/admin-triage/page.tsx` + `components/triage/`: login screen and review queue that moves `pending_pins` rows to `pins`. `queue.ts` holds each decision for 5 seconds, `triage.ts` has the rules. Run `node components/triage/triage.check.mjs` after changing either
+- `app/suggest/` + `app/api/suggest/route.ts`: visitors suggest a landmark or report a mistake (`?pin=id`). Rows go to `pending_pins`, marked `community_submission`, never to `pins`
 - `app/api/admin/**`: `session` (login, logout), `pending-pins` (list), `pending-pins/[id]` (POST approves, DELETE rejects)
 - `lib/adminAuth.ts`: signed session cookie and `requireAdmin()`
 - `lib/supabaseAdmin.ts`: service role client, server only

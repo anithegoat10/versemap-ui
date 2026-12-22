@@ -120,6 +120,11 @@ export interface PendingPin extends PlaceMetadata {
 export interface PendingPinEdits {
   lat?: number;
   lng?: number;
+  title?: string;
+  street_address?: string;
+  neighborhood?: string;
+  city?: string;
+  place_image_url?: string;
   lyric_quote?: string;
   visitor_tip?: string;
 }

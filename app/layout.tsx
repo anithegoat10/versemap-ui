@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Figtree, Newsreader } from 'next/font/google';
 import AppEffects from '../components/AppEffects';
 import MiniPlayer from '../components/MiniPlayer';
@@ -37,7 +38,12 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
             <p className="max-w-[56ch]">
               Cover art and 30-second previews come from Apple Music. Each photo is credited on its landmark page.
             </p>
-            <p>Check opening hours before you travel, and respect private homes.</p>
+            <div className="md:text-right">
+              <p>Check opening hours before you travel, and respect private homes.</p>
+              <Link href="/suggest" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-plaque">
+                Suggest a landmark
+              </Link>
+            </div>
           </div>
         </footer>
         <MiniPlayer />

@@ -703,6 +703,17 @@ export function requestBrowserGps(): Promise<{
   });
 }
 
+/** Google reads at most three stops between start and end in a phone's browser, and nine elsewhere. */
+export const PHONE_LINK_STOPS = 5;
+export const LINK_STOPS = 9;
+
+/** One list for each Google Maps link. Each starts where the last one ended. */
+export function splitForGoogleMaps<Stop>(stops: Stop[], perLink: number): Stop[][] {
+  const parts: Stop[][] = [];
+  for (let start = 0; start < stops.length - 1; start += perLink - 1) parts.push(stops.slice(start, start + perLink));
+  return parts;
+}
+
 export function buildGoogleMapsDirectionsUrl(
   tourStops: NormalizedPin[],
   travelMode: TravelMode

@@ -7,6 +7,7 @@ import {
 } from './routing';
 import { ERA_PRESETS } from './types';
 import type { NormalizedPin, PinCategory } from './types';
+import type { NearbyPin } from './venues';
 import { readYears } from './years';
 
 export interface MusicCity {
@@ -252,11 +253,6 @@ export function filterPins(
     ].join(' ').toLowerCase();
     return words.every((word) => text.includes(word) || storyHits.get(word)?.has(pin.id));
   });
-}
-
-export interface NearbyPin {
-  pin: NormalizedPin;
-  distanceKm: number;
 }
 
 export function listNearby(pins: NormalizedPin[], from: NormalizedPin, limit = 4): NearbyPin[] {

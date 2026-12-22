@@ -1,0 +1,322 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { filterPins, listCities, photosFirst } from '../lib/discover';
+import type { ExploreFilters } from '../lib/discover';
+import { CATEGORY_LABELS, describeSong } from '../lib/pinData';
+import { loadPins, pinStore } from '../lib/pinStore';
+import { ERA_PRESETS } from '../lib/types';
+import type { NormalizedPin, PinCategory } from '../lib/types';
+import { useMediaQuery } from '../lib/useMediaQuery';
+import { countPlaces } from './HomeView';
+import { CloseIcon, ListIcon, MapIcon, SearchIcon } from './icons';
+import LazyMap from './LazyMap';
+import PinCard, { StatusLine } from './PinCard';
+import PinPicture from './PinPicture';
+import PlayButton from './PlayButton';
+import SaveButton from './SaveButton';
+
+const PAGE_SIZE = 24;
+const PARAMS: Record<keyof ExploreFilters, string> = {
+  city: 'city',
+  artist: 'artist',
+  category: 'category',
+  era: 'era',
+  query: 'q',
+};
+
+export default function ExploreView() {
+  const params = useSearchParams();
+  const { pins, status, error } = pinStore.use((state) => state);
+  const isSplit = useMediaQuery('(width >= 64rem)');
+  const [isMapOpen, setIsMapOpen] = useState(false);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [shownCount, setShownCount] = useState(PAGE_SIZE);
+
+  const search = params.toString();
+  const filters = useMemo<ExploreFilters>(() => {
+    const read = new URLSearchParams(search);
+    return {
+      city: read.get(PARAMS.city)?.trim() ?? '',
+      artist: read.get(PARAMS.artist)?.trim() ?? '',
+      category: read.get(PARAMS.category)?.trim() ?? '',
+      era: read.get(PARAMS.era)?.trim() ?? '',
+      query: read.get(PARAMS.query)?.trim() ?? '',
+    };
+  }, [search]);
+
+  const results = useMemo(() => photosFirst(filterPins(pins, filters)), [pins, filters]);
+  const selected = results.find((pin) => pin.id === selectedId);
+  const showsMap = isSplit || (isMapOpen && 0 < results.length);
+
+  /** Filters live in the address, so a view can be shared and Back works. */
+  function setFilter(changes: Partial<ExploreFilters>) {
+    const next = new URLSearchParams(window.location.search);
+    for (const [key, value] of Object.entries(changes)) {
+      const name = PARAMS[key as keyof ExploreFilters];
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
+    setShownCount(PAGE_SIZE);
+    setSelectedId(null);
+    window.history.replaceState(null, '', next.size === 0 ? '/explore' : `/explore?${next}`);
+  }
+
+  return (
+    <div className="lg:grid lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)]">
+      <div className={`page min-w-0 pt-6 pb-24 lg:pr-8 lg:pb-16 xl:pr-10 ${showsMap && !isSplit ? 'hidden' : ''}`}>
+        <div className="flex items-baseline justify-between gap-4">
+          <h1 className="title text-[34px] leading-tight md:text-[40px]">
+            {status === 'ready' ? describeResults(results.length, filters) : 'Explore the map'}
+          </h1>
+          {Object.values(filters).some(Boolean) && (
+            <Link href="/explore" className="flex min-h-11 items-center font-semibold whitespace-nowrap text-plaque underline underline-offset-4">
+              Clear all
+            </Link>
+          )}
+        </div>
+        <Filters pins={pins} filters={filters} onChange={setFilter} />
+
+        {status === 'loading' && <CardSkeletons />}
+
+        {status === 'error' && (
+          <div role="alert" className="mt-8 rounded-[20px] bg-mist p-7">
+            <p className="text-lg">{error}</p>
+            <button type="button" onClick={loadPins} className="btn btn-solid mt-5">
+              Try again
+            </button>
+          </div>
+        )}
+
+        {status === 'ready' && results.length === 0 && (
+          <div className="mt-8 rounded-[20px] bg-mist p-7">
+            <p className="text-lg">Nothing on the map matches all of that yet.</p>
+            <p className="mt-1 text-muted">Remove a filter, or look at every landmark.</p>
+            <Link href="/explore" className="btn btn-solid mt-5">
+              Show every landmark
+            </Link>
+          </div>
+        )}
+
+        {0 < results.length && (
+          <>
+            <div className="mt-7 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 min-[110rem]:grid-cols-3">
+              {results.slice(0, shownCount).map((pin, index) => (
+                <PinCard
+                  key={pin.id}
+                  pin={pin}
+                  sizes="(width >= 64rem) 27vw, (width >= 40rem) 46vw, 92vw"
+                  isPriority={index < 2}
+                  isActive={pin.id === (hoveredId ?? selectedId)}
+                  onHover={setHoveredId}
+                />
+              ))}
+            </div>
+            {shownCount < results.length && (
+              <button
+                type="button"
+                onClick={() => setShownCount(shownCount + PAGE_SIZE)}
+                className="btn btn-line mt-12"
+              >
+                Show {Math.min(PAGE_SIZE, results.length - shownCount)} more
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      {showsMap && (
+        <div className="sticky top-(--header) h-[calc(100dvh-var(--header))] overflow-hidden bg-mist">
+          {status === 'ready' && (
+            <LazyMap
+              label={`Map of ${countPlaces(results.length)}`}
+              pins={results}
+              activeId={hoveredId ?? selectedId}
+              onHover={setHoveredId}
+              onSelect={setSelectedId}
+            />
+          )}
+          {selected && <SelectedCard pin={selected} onClose={() => setSelectedId(null)} />}
+        </div>
+      )}
+
+      {!isSplit && 0 < results.length && (
+        <button
+          type="button"
+          onClick={() => {
+            setIsMapOpen(!isMapOpen);
+            window.scrollTo({ top: 0 });
+          }}
+          className={`btn btn-solid fixed z-20 whitespace-nowrap shadow-float ${selected && isMapOpen ? 'top-[calc(var(--header)+12px)] left-3' : 'bottom-6 left-1/2 -translate-x-1/2'}`}
+        >
+          {isMapOpen ? <ListIcon /> : <MapIcon />}
+          {isMapOpen ? 'Show list' : 'Show map'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function describeResults(count: number, { city, artist }: ExploreFilters): string {
+  const where = city ? ` in ${city}` : '';
+  return artist ? `${countPlaces(count)} for ${artist}${where}` : `${countPlaces(count)}${where}`;
+}
+
+interface FiltersProps {
+  pins: NormalizedPin[];
+  filters: ExploreFilters;
+  onChange: (changes: Partial<ExploreFilters>) => void;
+}
+
+function Filters({ pins, filters, onChange }: FiltersProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const cities = useMemo(() => listCities(pins).map((city) => city.name), [pins]);
+  const artists = useMemo(() => [...new Set(pins.map((pin) => pin.artist))].sort(), [pins]);
+  const categories = (Object.keys(CATEGORY_LABELS) as PinCategory[]).filter((category) =>
+    pins.some((pin) => pin.category === category)
+  );
+
+  // Keeps the box in step with Back, Forward and links, but never while you are typing in it.
+  useEffect(() => {
+    if (input.current && document.activeElement !== input.current) input.current.value = filters.query;
+  }, [filters.query]);
+
+  function search(value: string, delayMs: number) {
+    clearTimeout(typing.current);
+    typing.current = setTimeout(() => onChange({ query: value.trim() }), delayMs);
+  }
+
+  return (
+    <search className="mt-4 flex flex-col gap-3">
+      <form
+        className="flex h-13 items-center gap-3 rounded-full border border-line pl-5 focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-plaque focus-within:outline-solid"
+        onSubmit={(event) => {
+          event.preventDefault();
+          search(input.current?.value ?? '', 0);
+          input.current?.blur();
+        }}
+      >
+        <SearchIcon size={18} />
+        <input
+          ref={input}
+          type="search"
+          enterKeyHint="search"
+          aria-label="Search by song, artist or street"
+          placeholder="Song, artist or street"
+          defaultValue={filters.query}
+          onChange={(event) => search(event.target.value, 250)}
+          className="h-full min-w-0 flex-1 rounded-full bg-transparent pr-5 placeholder:text-muted focus:outline-none"
+        />
+      </form>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Select label="City" value={filters.city} options={cities} onChange={(city) => onChange({ city })} all="All cities" />
+        <Select label="Artist" value={filters.artist} options={artists} onChange={(artist) => onChange({ artist })} all="All artists" />
+        <Select
+          label="Era"
+          value={ERA_PRESETS.find((era) => era.slug === filters.era || era.id === filters.era)?.slug ?? ''}
+          options={ERA_PRESETS.map((era) => [era.slug, `${era.label}, ${era.years}`] as const)}
+          onChange={(era) => onChange({ era })}
+          all="All eras"
+          className="col-span-2 sm:col-span-1"
+        />
+      </div>
+      <div role="group" aria-label="Kind of place" className="shelf auto-cols-max gap-2.5 lg:mx-0 lg:flex lg:flex-wrap lg:px-0">
+        {categories.map((category) => {
+          const isOn = filters.category === category;
+          return (
+            <button
+              key={category}
+              type="button"
+              aria-pressed={isOn}
+              onClick={() => onChange({ category: isOn ? '' : category })}
+              className={`min-h-11 rounded-full px-4.5 whitespace-nowrap ${isOn ? 'bg-plaque font-semibold text-white' : 'border border-line font-medium hover:bg-mist'}`}
+            >
+              {CATEGORY_LABELS[category]}
+            </button>
+          );
+        })}
+      </div>
+    </search>
+  );
+}
+
+interface SelectProps {
+  label: string;
+  value: string;
+  all: string;
+  options: (string | readonly [value: string, label: string])[];
+  onChange: (value: string) => void;
+  className?: string;
+}
+
+function Select({ label, value, all, options, onChange, className = '' }: SelectProps) {
+  const pairs = options.map((option) => (typeof option === 'string' ? ([option, option] as const) : option));
+  // An address can ask for "london". Show it as the city it matches, or as typed.
+  const match = pairs.find(([option]) => option.toLowerCase() === value.toLowerCase());
+  return (
+    <select
+      aria-label={label}
+      value={match?.[0] ?? value}
+      onChange={(event) => onChange(event.target.value)}
+      className={`select h-12 w-full min-w-0 truncate rounded-full ${value ? 'border-plaque font-semibold text-plaque' : 'border-line'} ${className}`}
+    >
+      <option value="">{all}</option>
+      {value && !match && <option value={value}>{value}</option>}
+      {pairs.map(([option, text]) => (
+        <option key={option} value={option}>
+          {text}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function SelectedCard({ pin, onClose }: { pin: NormalizedPin; onClose: () => void }) {
+  return (
+    <article className="absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-[460px] gap-4 rounded-[24px] bg-white p-3 shadow-float">
+      <PinPicture key={pin.id} pin={pin} sizes="128px" className="h-auto w-28 flex-none rounded-2xl sm:w-32" />
+      <div className="flex min-w-0 flex-1 flex-col py-1">
+        <h2 className="title line-clamp-2 pr-10 text-[20px] leading-6">
+          <Link href={`/place/${pin.id}`} className="hover:text-plaque after:absolute after:inset-0">
+            {pin.name}
+          </Link>
+        </h2>
+        <p className="mt-1 line-clamp-1 text-[15px] leading-5 text-muted">{describeSong(pin)}</p>
+        <StatusLine pin={pin} />
+        <div className="mt-auto flex gap-2 pt-2">
+          <PlayButton pin={pin} />
+          <SaveButton pin={pin} />
+        </div>
+      </div>
+      <button
+        type="button"
+        aria-label="Close"
+        onClick={onClose}
+        className="absolute top-1.5 right-1.5 z-10 grid size-11 place-items-center rounded-full text-muted hover:bg-mist"
+      >
+        <CloseIcon />
+      </button>
+    </article>
+  );
+}
+
+export function CardSkeletons() {
+  return (
+    <div aria-busy="true" className="mt-7 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2">
+      <p role="status" className="sr-only">
+        Loading landmarks
+      </p>
+      {[0, 1, 2, 3].map((key) => (
+        <div key={key} aria-hidden="true" className="animate-pulse">
+          <div className="aspect-[4/3] rounded-[20px] bg-mist" />
+          <div className="mt-4 h-6 w-3/4 rounded-md bg-mist" />
+          <div className="mt-2.5 h-4 w-1/2 rounded-md bg-mist" />
+        </div>
+      ))}
+    </div>
+  );
+}

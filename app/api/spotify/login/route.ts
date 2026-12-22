@@ -30,13 +30,12 @@ function resolveRedirectUri(req: NextRequest): string {
 }
 
 export async function GET(req: NextRequest) {
+  const origin = new URL(resolveRedirectUri(req)).origin;
+
   try {
     const clientId = process.env.SPOTIFY_CLIENT_ID;
     if (!clientId) {
-      return NextResponse.json(
-        { error: 'Missing SPOTIFY_CLIENT_ID in environment variables.' },
-        { status: 500 }
-      );
+      return NextResponse.redirect(`${origin}/?spotify_error=missing_credentials`);
     }
 
     const redirectUri = resolveRedirectUri(req);
@@ -52,11 +51,8 @@ export async function GET(req: NextRequest) {
 
     const spotifyAuthUrl = `https://accounts.spotify.com/authorize?${params.toString()}`;
     return NextResponse.redirect(spotifyAuthUrl);
-  } catch (err: any) {
+  } catch (err) {
     console.error('[Spotify Login Error]:', err);
-    return NextResponse.json(
-      { error: 'Failed to initialize Spotify login flow.' },
-      { status: 500 }
-    );
+    return NextResponse.redirect(`${origin}/?spotify_error=login_unavailable`);
   }
 }

@@ -1,26 +1,155 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink: #17202e;
+  --color-muted: #4c5869;
+  --color-plaque: #174a9c;
+  --color-plaque-dark: #103878;
+  --color-mist: #eef2f7;
+  --color-line: #cbd5e2;
+  --color-alert: #a3241d;
+  --font-sans: var(--font-figtree);
+  --font-serif: var(--font-newsreader);
+  --shadow-float: 0 0 0 1px #cbd5e2, 0 10px 28px rgb(23 48 92 / 0.12);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --header: 72px;
+}
+
+@layer base {
+  html {
+    scroll-padding-top: var(--header);
+  }
+
+  body {
+    background: #fff;
+    color: var(--color-ink);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-plaque);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@utility title {
+  font-family: var(--font-newsreader);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+@utility page {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: 20px;
+
+  @media (width >= 48rem) {
+    padding-inline: 40px;
+  }
+
+  @media (width >= 80rem) {
+    padding-inline: 80px;
+  }
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 22px;
+  border-radius: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  transition: background-color 150ms, color 150ms;
+}
+
+@utility btn-solid {
+  background: var(--color-plaque);
+  color: #fff;
+
+  &:hover {
+    background: var(--color-plaque-dark);
+  }
+
+  &:disabled {
+    background: #6b7a90;
+  }
+}
+
+@utility btn-line {
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--color-ink);
+
+  &:hover {
+    background: var(--color-mist);
+  }
+}
+
+/* A shelf that scrolls sideways on small screens and becomes a grid on large ones. */
+@utility shelf {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 20px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  margin-inline: -20px;
+  padding: 4px 20px;
+
+  & > * {
+    scroll-snap-align: start;
+    scroll-margin-left: 20px;
+  }
+
+  @media (width >= 48rem) {
+    margin-inline: -40px;
+    padding-inline: 40px;
+
+    & > * {
+      scroll-margin-left: 40px;
+    }
+  }
+}
+
+@utility select {
+  appearance: none;
+  border: 1px solid;
+  padding: 0 40px 0 18px;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2317202e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 14px center;
+}
+
+/* Keeps white round buttons visible on white pictures. */
+@utility on-photo {
+  box-shadow: 0 1px 6px rgb(23 32 46 / 0.28);
 }

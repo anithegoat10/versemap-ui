@@ -16,7 +16,7 @@ function normalizePendingRow(row: PendingPinRow): PendingPin {
     google_place_id: row.google_place_id ?? '',
     site_status: row.site_status ?? 'INTACT_PUBLIC',
     business_status: row.business_status ?? 'OPERATIONAL',
-    lyric_quote: row.lyric_quote ?? 'No lore description provided.',
+    lyric_quote: row.lyric_quote ?? '',
     song_title: row.song_title ?? '',
     release_year: row.release_year || null,
     scene_tags: row.scene_tags ?? [],
@@ -24,6 +24,17 @@ function normalizePendingRow(row: PendingPinRow): PendingPin {
     image_url: row.image_url || null,
     audio_preview_url: row.audio_preview_url || null,
     confidence_score: row.confidence_score ?? 5,
+    // Missing from the row until migration 002 has been run.
+    city: row.city ?? null,
+    country: row.country ?? null,
+    neighborhood: row.neighborhood ?? null,
+    street_address: row.street_address ?? null,
+    place_image_url: row.place_image_url || null,
+    place_image_attribution: row.place_image_attribution ?? null,
+    visitor_status: row.visitor_status ?? null,
+    visitor_tip: row.visitor_tip ?? null,
+    lyric_excerpt: row.lyric_excerpt ?? null,
+    granularity: row.granularity ?? null,
   };
 }
 

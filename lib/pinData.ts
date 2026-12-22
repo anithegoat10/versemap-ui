@@ -1,5 +1,5 @@
 import { artistsLooselyMatch, getHaversineDistanceKm } from './routing';
-import type { NormalizedPin, PhotoCredit, PinCategory, PinRow } from './types';
+import type { NormalizedPin, PhotoCredit, PinCategory, PinDetails, PinRow } from './types';
 
 interface ItunesSearchResponse {
   results?: { artistName?: string; previewUrl?: string; artworkUrl100?: string }[];
@@ -12,6 +12,8 @@ export interface PinMedia {
 
 const SAME_PLACE_KM = 0.25;
 const SAME_SPOT_KM = 0.03;
+/** Of latitude: about 1.1 km, well past both distances above. */
+const NEIGHBOUR_DEGREES = 0.01;
 
 export const CATEGORY_LABELS: Record<PinCategory, string> = {
   RECORDING_STUDIO: 'Studios',
@@ -93,8 +95,11 @@ export function addPinRow(pins: NormalizedPin[], row: PinRow): NormalizedPin[] {
   const pin = normalizeDatabaseRow(row);
   if (!pin.lat || !pin.lng) return pins;
   if (isKnownBadPin(pin)) return pins;
+  // Comparing names is slow with thousands of pins, so only neighbours get that far.
   const isListed = pins.some(
-    (other) => other.id === pin.id || isSamePin(other, pin) || isRenamedPin(other, pin)
+    (other) =>
+      other.id === pin.id ||
+      (Math.abs(other.lat - pin.lat) < NEIGHBOUR_DEGREES && (isSamePin(other, pin) || isRenamedPin(other, pin)))
   );
   if (isListed) return pins;
   return [...pins, pin];
@@ -203,7 +208,7 @@ function readPhotoCredit(photoUrl: string, attribution: string | null | undefine
   };
 }
 
-export function normalizeDatabaseRow(row: PinRow): NormalizedPin {
+export function normalizeDatabaseRow(row: PinRow): PinDetails {
   const title = (row.title || 'Untitled location').trim();
   // Older rows keep a photo of the place in image_url. Logos are neither photo nor cover.
   const storedImage = row.image_url && !/logo|\.svg/i.test(row.image_url) ? row.image_url : null;

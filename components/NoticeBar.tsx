@@ -16,13 +16,13 @@ export default function NoticeBar() {
   return (
     <div
       role={notice?.isError ? 'alert' : 'status'}
-      className="pointer-events-none fixed inset-x-4 bottom-4 z-40 flex justify-center"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(1rem+var(--player))] z-40 flex justify-center"
     >
       {notice && (
         <div
           className={`pointer-events-auto flex max-w-xl items-center gap-2 rounded-[20px] py-2 pr-2 pl-5 text-[15px] leading-5 font-medium text-white shadow-float ${notice.isError ? 'bg-alert' : 'bg-ink'}`}
         >
-          <p className="py-2">{notice.text}</p>
+          <p className="min-w-0 py-2 [overflow-wrap:anywhere]">{notice.text}</p>
           {notice.action && (
             <button
               type="button"

@@ -1,5 +1,7 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import TripView from '../../components/TripView';
+import { CardSkeletons } from '../../components/ExploreView';
+import TripView, { TripTitle } from '../../components/TripView';
 
 export const metadata: Metadata = {
   title: 'My Trip',
@@ -9,8 +11,16 @@ export const metadata: Metadata = {
 export default function MyTripPage() {
   return (
     <div className="page pt-10 md:pt-14">
-      <h1 className="title text-[42px] leading-[1.05] md:text-[60px] xl:text-[72px]">My Trip</h1>
-      <TripView />
+      <Suspense
+        fallback={
+          <>
+            <TripTitle>My Trip</TripTitle>
+            <CardSkeletons />
+          </>
+        }
+      >
+        <TripView />
+      </Suspense>
     </div>
   );
 }

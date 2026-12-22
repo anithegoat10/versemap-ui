@@ -9,7 +9,7 @@ import PlaceBand from '../../../components/PlaceBand';
 import SaveButton from '../../../components/SaveButton';
 import { getPin, getPins } from '../../../lib/cachedPins';
 import { listNearby, photosFirst } from '../../../lib/discover';
-import { describeSong, resizePhoto } from '../../../lib/pinData';
+import { describeSong } from '../../../lib/pinData';
 import { buildGoogleMapsUrl } from '../../../lib/routing';
 
 const PREBUILT = 100;
@@ -24,12 +24,14 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<'/place/[id]'>): Promise<Metadata> {
   const pin = await getPin((await params).id);
   if (!pin) return { title: 'Landmark not found' };
-  const image = (pin.photoUrl && (resizePhoto(pin.photoUrl, 1280) ?? pin.photoUrl)) || pin.coverUrl;
+  const title = `${pin.name}, ${pin.artist}`;
   const description = (pin.story ?? describeSong(pin)).slice(0, 200);
   return {
-    title: `${pin.name}, ${pin.artist}`,
+    title,
     description,
-    openGraph: { title: `${pin.name}, ${pin.artist}`, description, images: image ? [image] : [] },
+    // The picture comes from opengraph-image.tsx. Naming one here would replace it.
+    openGraph: { siteName: 'VerseMap', type: 'article', title, description, url: `/place/${pin.id}` },
+    twitter: { card: 'summary_large_image', title, description },
   };
 }
 

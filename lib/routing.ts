@@ -1,6 +1,7 @@
 import type {
   NormalizedPin,
   RecommendedArtistSummary,
+  RouteLeg,
   RouteMatchTag,
   SmartRouteSummary,
   SmartStopMetadata,
@@ -141,6 +142,61 @@ export function estimateLegTravelMinutes(distanceKm: number, travelMode: TravelM
   }
   const speedKmh = distanceKm <= 15 ? DRIVE_URBAN_KMH : DRIVE_INTERCITY_KMH;
   return Math.max(2, Math.round((distanceKm / speedKmh) * 60));
+}
+
+/** Beyond this, two stops belong to different days or cities, so a walking time would be nonsense. */
+export const FAR_KM = 60;
+
+export function formatKm(km: number): string {
+  if (km < 0.95) return `${Math.max(50, Math.round(km * 20) * 50)} m`;
+  return `${km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString('en')} km`;
+}
+
+export function describeLeg({ km, minutes }: RouteLeg, mode: TravelMode): string {
+  if (km < 0.05) return 'Next door';
+  if (FAR_KM < km) return `${formatKm(km)} to the next area`;
+  return `${formatKm(km)}, ${formatDurationMinutes(minutes)} ${mode === 'WALKING' ? 'on foot' : 'by car'}`;
+}
+
+/** Mapbox Directions takes at most this many points in one request. */
+export const MAX_STREET_STOPS = 25;
+
+/** The parts of a Mapbox Directions answer used here. */
+export interface DirectionsResponse {
+  code?: string;
+  routes?: {
+    legs: {
+      /** Metres. */
+      distance: number;
+      /** Seconds. */
+      duration: number;
+      steps: { geometry: { coordinates: [lng: number, lat: number][] } }[];
+    }[];
+  }[];
+}
+
+/** One leg for each pair of stops. Null when there is no route in the answer. */
+export function readDirectionsLegs(body: DirectionsResponse): RouteLeg[] | null {
+  const legs = body.routes?.[0]?.legs;
+  if (!legs?.length) return null;
+  return legs.map((leg) => ({
+    km: leg.distance / 1000,
+    minutes: leg.distance < 50 ? 0 : Math.max(1, Math.round(leg.duration / 60)),
+    line: leg.steps.flatMap((step) => step.geometry.coordinates),
+  }));
+}
+
+/** What to show without street directions. */
+export function buildStraightLegs(stops: NormalizedPin[], travelMode: TravelMode): RouteLeg[] {
+  return stops.slice(1).map((stop, index) => {
+    const from = stops[index];
+    const km = getHaversineDistanceKm(from.lat, from.lng, stop.lat, stop.lng);
+    return {
+      km,
+      minutes: estimateLegTravelMinutes(km, travelMode),
+      line: [[from.lng, from.lat], [stop.lng, stop.lat]],
+    };
+  });
 }
 
 export function formatDurationMinutes(totalMinutes: number): string {

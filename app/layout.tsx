@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { Figtree, Newsreader } from 'next/font/google';
 import AppEffects from '../components/AppEffects';
+import MiniPlayer from '../components/MiniPlayer';
 import NoticeBar from '../components/NoticeBar';
 import SiteHeader from '../components/SiteHeader';
 import './globals.css';
@@ -13,6 +14,7 @@ const description =
   'Find the studios, streets and stages behind real songs. Read the story, play 30 seconds, then plan the walk.';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://versemap-ui.vercel.app'),
   title: { default: 'VerseMap: stand where the song happened', template: '%s | VerseMap' },
   description,
   openGraph: { siteName: 'VerseMap', type: 'website', description },
@@ -37,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
             <p>Check opening hours before you travel, and respect private homes.</p>
           </div>
         </footer>
+        <MiniPlayer />
         <NoticeBar />
         <Suspense fallback={null}>
           <AppEffects />

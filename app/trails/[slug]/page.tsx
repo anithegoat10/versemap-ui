@@ -18,9 +18,18 @@ export async function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: PageProps<'/trails/[slug]'>): Promise<Metadata> {
+  const { slug } = await params;
   const trail = await getTrail(params);
   if (!trail) return { title: 'Trail not found' };
-  return { title: `${trail.title}, a listening trail`, description: trail.description };
+  const title = `${trail.title}, a listening trail`;
+  const { description } = trail;
+  return {
+    title,
+    description,
+    // The picture comes from opengraph-image.tsx. Naming one here would replace it.
+    openGraph: { siteName: 'VerseMap', type: 'article', title, description, url: `/trails/${slug}` },
+    twitter: { card: 'summary_large_image', title, description },
+  };
 }
 
 export default function TrailPage({ params }: PageProps<'/trails/[slug]'>) {

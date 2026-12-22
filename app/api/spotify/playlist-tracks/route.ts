@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, connection } from 'next/server';
 import { cookies } from 'next/headers';
 
 interface SpotifyArtistRef {
@@ -114,6 +114,8 @@ async function fetchPlaylistPage(
 }
 
 export async function GET(req: NextRequest) {
+  // Outside the try, so that the build does not catch and log Next.js skipping this route.
+  await connection();
   try {
     const playlistIdRaw = req.nextUrl.searchParams.get('playlistId');
     const playlistId = playlistIdRaw ? playlistIdRaw.trim() : '';

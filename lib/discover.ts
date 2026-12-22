@@ -132,8 +132,8 @@ function buildTrail(trail: Omit<Trail, 'stops' | 'distanceKm'>, pins: Normalized
   return { ...trail, stops, distanceKm: calculateTotalRouteDistanceKm(stops) };
 }
 
-/** Era trails first, then a trail for each city that an era trail does not already cover. */
-export function listTrails(pins: NormalizedPin[]): Trail[] {
+/** Era trails first, then a trail for each city that an era trail does not already cover. Stops at `limit`. */
+export function listTrails(pins: NormalizedPin[], limit = Infinity): Trail[] {
   const eraTrails = ERA_PRESETS.map((era) =>
     buildTrail(
       { slug: era.slug, title: era.label, years: era.years, description: era.description },
@@ -146,27 +146,27 @@ export function listTrails(pins: NormalizedPin[]): Trail[] {
   ).filter((trail) => trail !== null);
 
   const covered = new Set(eraTrails.flatMap((trail) => trail.stops.map((stop) => stop.id)));
-  const cityTrails = listCities(pins)
-    .map((city) => {
-      const spots = pins.filter((pin) => pin.city === city.name);
-      if (spots.filter((pin) => covered.has(pin.id)).length > spots.length / 2) return null;
-      const artists = [...new Set(spots.map((pin) => pin.artist))];
-      return buildTrail(
-        {
-          slug: toSlug(city.name),
-          title: city.name,
-          years: null,
-          description:
-            artists.length === 1
-              ? `The places behind ${artists[0]} songs, in one city.`
-              : `Places from songs by ${artists.slice(0, 3).join(', ')}${artists.length > 3 ? ' and more' : ''}.`,
-        },
-        spots
-      );
-    })
-    .filter((trail) => trail !== null);
-
-  return [...eraTrails, ...cityTrails];
+  const trails = eraTrails.slice(0, limit);
+  for (const city of listCities(pins)) {
+    if (limit <= trails.length) break;
+    const spots = pins.filter((pin) => pin.city === city.name);
+    if (spots.filter((pin) => covered.has(pin.id)).length > spots.length / 2) continue;
+    const artists = [...new Set(spots.map((pin) => pin.artist))];
+    const trail = buildTrail(
+      {
+        slug: toSlug(city.name),
+        title: city.name,
+        years: null,
+        description:
+          artists.length === 1
+            ? `The places behind ${artists[0]} songs, in one city.`
+            : `Places from songs by ${artists.slice(0, 3).join(', ')}${artists.length > 3 ? ' and more' : ''}.`,
+      },
+      spots
+    );
+    if (trail) trails.push(trail);
+  }
+  return trails;
 }
 
 export function toSlug(text: string): string {
@@ -198,11 +198,21 @@ function matchesEra(pin: NormalizedPin, eraId: string): boolean {
   return false;
 }
 
-export function filterPins(pins: NormalizedPin[], filters: ExploreFilters): NormalizedPin[] {
+export function getSearchWords(query: string): string[] {
+  return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+/** `inStories` has, for each searched word, the ids of the pins whose story contains it. */
+export function filterPins(
+  pins: NormalizedPin[],
+  filters: ExploreFilters,
+  inStories: Record<string, string[]> = {}
+): NormalizedPin[] {
   const same = (a: string | null, b: string) => a?.toLowerCase() === b.trim().toLowerCase();
   const isKnownCity = pins.some((pin) => same(pin.city, filters.city));
   // A destination that is not one of our cities still searches countries, streets and areas.
-  const words = `${filters.query} ${isKnownCity ? '' : filters.city}`.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = getSearchWords(`${filters.query} ${isKnownCity ? '' : filters.city}`);
+  const storyHits = new Map(words.map((word) => [word, new Set(inStories[word])]));
   const era = ERA_PRESETS.find((preset) => preset.id === filters.era || preset.slug === filters.era);
 
   return pins.filter((pin) => {
@@ -212,10 +222,10 @@ export function filterPins(pins: NormalizedPin[], filters: ExploreFilters): Norm
     if (era && !matchesEra(pin, era.id)) return false;
     if (words.length === 0) return true;
     const text = [
-      pin.title, pin.artist, pin.songOrAlbum, pin.releaseYear, pin.story, pin.rawQuery,
+      pin.title, pin.artist, pin.songOrAlbum, pin.releaseYear, pin.rawQuery,
       pin.city, pin.country, pin.neighborhood, pin.streetAddress, ...pin.sceneTags,
     ].join(' ').toLowerCase();
-    return words.every((word) => text.includes(word));
+    return words.every((word) => text.includes(word) || storyHits.get(word)?.has(pin.id));
   });
 }
 
@@ -234,13 +244,15 @@ export function listNearby(pins: NormalizedPin[], from: NormalizedPin, limit = 4
 }
 
 /** Up to five landmarks with a photo and a story, from different artists where possible. */
-function pickFeatured(pins: NormalizedPin[]): NormalizedPin[] {
-  const candidates = photosFirst(pins.filter((pin) => pin.story));
+export function pickFeatured(pins: NormalizedPin[], storyIds: string[]): NormalizedPin[] {
+  const withStory = new Set(storyIds);
+  const candidates = photosFirst(pins.filter((pin) => withStory.has(pin.id)));
   const seen = new Set<string>();
   const varied = candidates.filter((pin) => !seen.has(pin.artist) && seen.add(pin.artist));
   return photosFirst([...varied, ...candidates.filter((pin) => !varied.includes(pin))]).slice(0, 5);
 }
 
+const HOME_TRAILS = 3;
 const SPOT_CATEGORIES: PinCategory[] = ['PLAQUE_TRIBUTE', 'RECORDING_STUDIO', 'HISTORIC_VENUE', 'TRIBUTE_MURAL'];
 
 export interface HomeData {
@@ -252,14 +264,14 @@ export interface HomeData {
   artists: string[];
 }
 
-export function buildHome(pins: NormalizedPin[]): HomeData {
-  const featured = pickFeatured(pins);
-  const spots = pins.filter((pin) => SPOT_CATEGORIES.includes(pin.category) && !featured.includes(pin));
+export function buildHome(pins: NormalizedPin[], featured: NormalizedPin[]): HomeData {
+  const featuredIds = new Set(featured.map((pin) => pin.id));
+  const spots = pins.filter((pin) => SPOT_CATEGORIES.includes(pin.category) && !featuredIds.has(pin.id));
   return {
     total: pins.length,
     featured,
     cities: listCities(pins),
-    trails: listTrails(pins),
+    trails: listTrails(pins, HOME_TRAILS),
     spots: photosFirst(spots).slice(0, 8),
     artists: [...new Set(pins.map((pin) => pin.artist))].sort(),
   };

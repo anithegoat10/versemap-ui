@@ -11,6 +11,7 @@ export interface PhotoCredit {
   url: string | null;
 }
 
+/** What lists, cards and maps need. The long texts are in PinDetails. */
 export interface NormalizedPin {
   id: string;
   /** As stored. Used for matching and duplicate checks. */
@@ -22,8 +23,6 @@ export interface NormalizedPin {
   lat: number;
   lng: number;
   placeId: string;
-  /** Null when the pin has no written story. */
-  story: string | null;
   songOrAlbum: string;
   releaseYear: number | null;
   sceneTags: string[];
@@ -33,21 +32,27 @@ export interface NormalizedPin {
   neighborhood: string | null;
   streetAddress: string | null;
   photoUrl: string | null;
-  photoCredit: PhotoCredit | null;
   coverUrl: string | null;
   audioUrl: string | null;
   /** Plain words such as "Open to visit". Never a raw database value. */
   visitorStatus: string | null;
-  visitorTip: string | null;
-  lyricExcerpt: string | null;
   /** True when the coordinates mark a district, not the exact spot. */
   isApproximate: boolean;
-  /** Where the verse starts in the full song, such as "1:05 (Opening verse)". */
-  verseTimestamp: string | null;
   previewSeekSeconds: number;
 }
 
-/** The columns added by migration 002. Absent from a row until it has been run. */
+/** One landmark in full, for its own page and Walk Mode. */
+export interface PinDetails extends NormalizedPin {
+  /** Null when the pin has no written story. */
+  story: string | null;
+  photoCredit: PhotoCredit | null;
+  visitorTip: string | null;
+  lyricExcerpt: string | null;
+  /** Where the verse starts in the full song, such as "1:05 (Opening verse)". */
+  verseTimestamp: string | null;
+}
+
+/** The columns added by migration 002. Lists leave the long ones out. */
 export interface PlaceMetadata {
   city: string | null;
   country: string | null;
@@ -69,25 +74,25 @@ export interface PinRow extends Partial<PlaceMetadata> {
   /** Older rows name the artist, song and context here instead. */
   artist_name: string | null;
   song_or_album: string | null;
-  quote_or_context: string | null;
+  quote_or_context?: string | null;
   category: string | null;
   lat: number | null;
   lng: number | null;
   google_place_id: string | null;
   site_status: string | null;
   business_status: string | null;
-  lyric_quote: string | null;
+  lyric_quote?: string | null;
   song_title: string | null;
   release_year: number | null;
   scene_tags: string[] | null;
   search_query: string | null;
   image_url: string | null;
   audio_preview_url: string | null;
-  lore: string | null;
-  exact_verse_timestamp: string | null;
-  exact_verse_seconds: number | null;
+  lore?: string | null;
+  exact_verse_timestamp?: string | null;
+  exact_verse_seconds?: number | null;
   preview_seek_seconds: number | null;
-  wiki_slug: string | null;
+  wiki_slug?: string | null;
 }
 
 /** A row of `pending_pins` after server-side normalization. */
@@ -179,6 +184,18 @@ export interface SpotifyPlaylistTracksResponse {
 }
 
 export type TravelMode = 'WALKING' | 'DRIVING';
+
+/** The way from one stop to the next. */
+export interface RouteLeg {
+  km: number;
+  minutes: number;
+  line: [lng: number, lat: number][];
+}
+
+export interface RouteApiResponse {
+  legs?: RouteLeg[];
+  error?: string;
+}
 export type RouteMatchTag = 'PLAYLIST_TRACK' | 'ARTIST_MATCH' | 'RECOMMENDED' | 'MANUAL';
 
 export interface SmartStopMetadata {

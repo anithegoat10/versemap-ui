@@ -1,28 +1,28 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { audioStore, stopAudio, toggleAudio } from '../lib/audio';
 import { describeSong } from '../lib/pinData';
 import {
+  FAR_KM,
   STOP_DWELL_MINUTES,
   buildGoogleMapsDirectionsUrl,
-  estimateLegTravelMinutes,
+  buildStraightLegs,
+  describeLeg,
   formatDurationMinutes,
-  getHaversineDistanceKm,
+  formatKm,
 } from '../lib/routing';
 import { connectSpotify, exportPlaylist, spotifyStore } from '../lib/spotify';
 import type { NormalizedPin, SpotifyExportApiResponse, TravelMode } from '../lib/types';
-import AudioBar from './AudioBar';
+import { useStreetRoute } from '../lib/useStreetRoute';
 import { CloseIcon, DownIcon, UpIcon } from './icons';
 import LazyMap from './LazyMap';
 import { StatusLine } from './PinCard';
 import PinPicture from './PinPicture';
 import PlayButton from './PlayButton';
 import SaveButton from './SaveButton';
+import WalkMode from './WalkMode';
 
-/** Beyond this, two stops belong to different days or cities, so a walking time would be nonsense. */
-const FAR_KM = 60;
 const WALKABLE_LEG_KM = 4;
 /** Google Maps takes a start, nine stops and an end in one link. */
 const MAPS_LIMIT = 11;
@@ -41,18 +41,19 @@ interface ItineraryProps {
 }
 
 export default function Itinerary({ name, stops, initialMode, reasons, onChange, children }: ItineraryProps) {
-  const legs = stops
-    .slice(1)
-    .map((stop, index) => getHaversineDistanceKm(stops[index].lat, stops[index].lng, stop.lat, stop.lng));
-  const isWalkable = legs.every((km) => km <= WALKABLE_LEG_KM);
+  const isWalkable = useMemo(
+    () => buildStraightLegs(stops, 'WALKING').every((leg) => leg.km <= WALKABLE_LEG_KM),
+    [stops]
+  );
   const [pickedMode, setPickedMode] = useState(initialMode);
   const mode = pickedMode ?? (isWalkable ? 'WALKING' : 'DRIVING');
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [storyIndex, setStoryIndex] = useState<number | null>(null);
+  const [walkIndex, setWalkIndex] = useState<number | null>(null);
 
-  const totalKm = legs.reduce((sum, km) => sum + km, 0);
-  const travelMinutes = legs.reduce((sum, km) => sum + estimateLegTravelMinutes(km, mode), 0);
-  const isSpread = legs.some((km) => FAR_KM < km);
+  const { legs, status, problem } = useStreetRoute(stops, mode);
+  const totalKm = legs.reduce((sum, leg) => sum + leg.km, 0);
+  const travelMinutes = legs.reduce((sum, leg) => sum + leg.minutes, 0);
+  const isSpread = legs.some((leg) => FAR_KM < leg.km);
 
   function move(index: number, by: 1 | -1) {
     const next = [...stops];
@@ -68,11 +69,18 @@ export default function Itinerary({ name, stops, initialMode, reasons, onChange,
           {1 < stops.length &&
             (isSpread
               ? ', spread over more than one area'
-              : `, ${formatKm(totalKm)}, about ${formatDurationMinutes(travelMinutes + stops.length * STOP_DWELL_MINUTES)} with ${STOP_DWELL_MINUTES} minutes at each`)}
+              : `, ${formatKm(totalKm)} and ${formatDurationMinutes(travelMinutes)} ${mode === 'WALKING' ? 'on foot' : 'by car'}, about ${formatDurationMinutes(travelMinutes + stops.length * STOP_DWELL_MINUTES)} with ${STOP_DWELL_MINUTES} minutes at each`)}
         </p>
+        {1 < stops.length && (
+          <p role="status" className="mt-1 text-[15px] leading-6 text-muted">
+            {status === 'loading' && 'Finding the streets between the stops'}
+            {status === 'street' && 'Distances and times follow the streets.'}
+            {status === 'straight' && `${problem} The line and distances are straight, so the real way is longer.`}
+          </p>
+        )}
 
         <div className="mt-5 flex flex-wrap gap-3">
-          <button type="button" onClick={() => setStoryIndex(0)} className="btn btn-solid">
+          <button type="button" onClick={() => setWalkIndex(0)} className="btn btn-solid">
             Start the trail
           </button>
           <ExportButton name={name} stops={stops} />
@@ -172,38 +180,29 @@ export default function Itinerary({ name, stops, initialMode, reasons, onChange,
         <LazyMap
           label={`Route map with ${stops.length} stops`}
           pins={stops}
-          isRoute
+          legs={status === 'loading' ? [] : legs}
+          isStraight={status === 'straight'}
           isEmbedded
           activeId={activeId}
           onHover={setActiveId}
-          onSelect={(id) => setStoryIndex(stops.findIndex((stop) => stop.id === id))}
+          onSelect={(id) => setWalkIndex(id ? stops.findIndex((stop) => stop.id === id) : null)}
         />
       </div>
 
-      {storyIndex !== null && stops[storyIndex] && (
-        <StoryMode
+      {walkIndex !== null && stops[walkIndex] && (
+        <WalkMode
           name={name}
           stops={stops}
-          index={storyIndex}
+          legs={legs}
+          isStraight={status !== 'street'}
           mode={mode}
-          legKm={legs[storyIndex]}
-          onIndex={setStoryIndex}
-          onClose={() => setStoryIndex(null)}
+          index={walkIndex}
+          onIndex={setWalkIndex}
+          onClose={() => setWalkIndex(null)}
         />
       )}
     </div>
   );
-}
-
-function formatKm(km: number): string {
-  if (km < 0.95) return `${Math.max(50, Math.round(km * 20) * 50)} m`;
-  return `${km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString('en')} km`;
-}
-
-function describeLeg(km: number, mode: TravelMode): string {
-  if (km < 0.05) return 'Next door';
-  if (FAR_KM < km) return `${formatKm(km)} to the next area`;
-  return `${formatKm(km)}, ${formatDurationMinutes(estimateLegTravelMinutes(km, mode))} ${mode === 'WALKING' ? 'on foot' : 'by car'}`;
 }
 
 function RoundButton(props: { label: string; isDisabled?: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -276,111 +275,5 @@ function ExportButton({ name, stops }: { name: string; stops: NormalizedPin[] })
         </p>
       )}
     </>
-  );
-}
-
-interface StoryModeProps {
-  name: string;
-  stops: NormalizedPin[];
-  index: number;
-  mode: TravelMode;
-  /** Distance to the following stop. */
-  legKm: number | undefined;
-  onIndex: (index: number) => void;
-  onClose: () => void;
-}
-
-/** One stop at a time, with its story and its song. */
-function StoryMode({ name, stops, index, mode, legKm, onIndex, onClose }: StoryModeProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const stop = stops[index];
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    document.documentElement.style.overflow = 'hidden';
-    return () => {
-      element?.close();
-      document.documentElement.style.overflow = '';
-      stopAudio();
-    };
-  }, []);
-
-  function go(next: number) {
-    const wasPlaying = audioStore.get().status === 'playing';
-    stopAudio();
-    onIndex(next);
-    scroller.current?.scrollTo({ top: 0 });
-    if (wasPlaying) toggleAudio(stops[next]);
-  }
-
-  return (
-    <dialog
-      ref={dialog}
-      aria-label={`${name}, stop ${index + 1} of ${stops.length}`}
-      onCancel={onClose}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      className="m-auto h-dvh max-h-none w-full max-w-none bg-white text-ink backdrop:bg-ink/60 md:h-[min(760px,92dvh)] md:w-[min(1080px,94vw)] md:rounded-[28px]"
-    >
-      <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between border-b border-line py-2 pr-2 pl-5 md:pl-8">
-          <p aria-live="polite" className="font-semibold">
-            Stop {index + 1} of {stops.length}
-          </p>
-          <button
-            type="button"
-            aria-label="Close the trail"
-            onClick={onClose}
-            className="grid size-12 place-items-center rounded-full hover:bg-mist"
-          >
-            <CloseIcon size={24} />
-          </button>
-        </div>
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain md:grid md:grid-cols-2">
-          <PinPicture
-            key={stop.id}
-            pin={stop}
-            isPriority
-            sizes="(width >= 48rem) 540px, 100vw"
-            className="aspect-[4/3] w-full md:sticky md:top-0 md:aspect-auto md:h-full"
-          />
-          <div className="p-5 md:p-8">
-            <h2 className="title text-[32px] leading-[1.1] md:text-[40px]">{stop.name}</h2>
-            <div className="mt-2 mb-5">
-              <StatusLine pin={stop} />
-            </div>
-            <AudioBar pin={stop} />
-            {stop.story && (
-              <p className="mt-6 font-serif text-[20px] leading-[1.6] whitespace-pre-line">{stop.story}</p>
-            )}
-            {stop.visitorTip && (
-              <p className="mt-5 leading-7">
-                <strong>Before you go:</strong> {stop.visitorTip}
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-4 border-t border-line p-3 md:px-8 md:py-4">
-          <button type="button" disabled={index === 0} onClick={() => go(index - 1)} className="btn btn-line disabled:opacity-40">
-            Back
-          </button>
-          <p className="hidden text-center text-[15px] leading-5 text-muted sm:block">
-            {legKm !== undefined && `Next: ${stops[index + 1].name}, ${describeLeg(legKm, mode)}`}
-          </p>
-          {index < stops.length - 1 ? (
-            <button type="button" onClick={() => go(index + 1)} className="btn btn-solid">
-              Next stop
-            </button>
-          ) : (
-            <button type="button" onClick={onClose} className="btn btn-solid">
-              Finish
-            </button>
-          )}
-        </div>
-      </div>
-    </dialog>
   );
 }

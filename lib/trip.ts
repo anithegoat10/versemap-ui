@@ -50,6 +50,16 @@ export function addTripStops(ids: string[]) {
   );
 }
 
+/** Opens the same stops, in the same order, on any device. */
+export function buildTripLink(ids: string[]): string {
+  return `${window.location.origin}/my-trip?stops=${ids.join()}`;
+}
+
+/** The pin ids in a shared link, once each. Anything that is not an id is dropped. */
+export function readTripLink(stops: string | null): string[] {
+  return [...new Set((stops ?? '').split(','))].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+}
+
 export function clearTrip() {
   const before = tripStore.get();
   setTrip([]);

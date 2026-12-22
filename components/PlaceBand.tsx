@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import type { NormalizedPin } from '../lib/types';
+import type { PinDetails } from '../lib/types';
 import PinPicture, { Plaque } from './PinPicture';
 
 /** The place and the record side by side, like an open gatefold sleeve. */
-export default function PlaceBand({ pin }: { pin: NormalizedPin }) {
+export default function PlaceBand({ pin }: { pin: PinDetails }) {
   const [hasPhoto, setHasPhoto] = useState(pin.photoUrl !== null);
   return (
     <div>

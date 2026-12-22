@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { filterPins, listCities, photosFirst } from '../lib/discover';
+import { filterPins, getSearchWords, listCities, photosFirst } from '../lib/discover';
 import type { ExploreFilters } from '../lib/discover';
 import { CATEGORY_LABELS, describeSong } from '../lib/pinData';
 import { loadPins, pinStore } from '../lib/pinStore';
+import { fetchStoryIds } from '../lib/pins';
 import { ERA_PRESETS } from '../lib/types';
 import type { NormalizedPin, PinCategory } from '../lib/types';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -48,9 +49,22 @@ export default function ExploreView() {
     };
   }, [search]);
 
-  const results = useMemo(() => photosFirst(filterPins(pins, filters)), [pins, filters]);
+  const { inStories, storyError } = useStorySearch(`${filters.query} ${filters.city}`);
+  const results = useMemo(() => photosFirst(filterPins(pins, filters, inStories)), [pins, filters, inStories]);
   const selected = results.find((pin) => pin.id === selectedId);
   const showsMap = isSplit || (isMapOpen && 0 < results.length);
+
+  // Escape closes the picked place first, then the phone's map.
+  useEffect(() => {
+    if (!selectedId && !isMapOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (selectedId) setSelectedId(null);
+      else setIsMapOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selectedId, isMapOpen]);
 
   /** Filters live in the address, so a view can be shared and Back works. */
   function setFilter(changes: Partial<ExploreFilters>) {
@@ -79,6 +93,12 @@ export default function ExploreView() {
           )}
         </div>
         <Filters pins={pins} filters={filters} onChange={setFilter} />
+
+        {storyError && (
+          <p role="alert" className="mt-4 text-[15px] leading-6 text-alert">
+            {storyError} Titles, artists and streets are still searched.
+          </p>
+        )}
 
         {status === 'loading' && <CardSkeletons />}
 
@@ -150,7 +170,7 @@ export default function ExploreView() {
             setIsMapOpen(!isMapOpen);
             window.scrollTo({ top: 0 });
           }}
-          className={`btn btn-solid fixed z-20 whitespace-nowrap shadow-float ${selected && isMapOpen ? 'top-[calc(var(--header)+12px)] left-3' : 'bottom-6 left-1/2 -translate-x-1/2'}`}
+          className={`btn btn-solid fixed z-20 whitespace-nowrap shadow-float ${selected && isMapOpen ? 'top-[calc(var(--header)+12px)] left-3' : 'bottom-[calc(1.5rem+var(--player))] left-1/2 -translate-x-1/2'}`}
         >
           {isMapOpen ? <ListIcon /> : <MapIcon />}
           {isMapOpen ? 'Show list' : 'Show map'}
@@ -159,6 +179,36 @@ export default function ExploreView() {
     </div>
   );
 }
+
+/** The page does not hold the stories, so the database looks through them, one word at a time. */
+function useStorySearch(query: string) {
+  const [inStories, setInStories] = useState<Record<string, string[]>>({});
+  const [storyError, setStoryError] = useState<string | null>(null);
+  const words = getSearchWords(query).join(' ');
+
+  useEffect(() => {
+    let isCurrent = true;
+    const missing = words.split(' ').filter((word) => word && !storyHits.has(word));
+    Promise.all(missing.map(async (word) => storyHits.set(word, await fetchStoryIds(word)))).then(
+      () => {
+        if (!isCurrent) return;
+        setInStories(Object.fromEntries(words.split(' ').map((word) => [word, storyHits.get(word) ?? []])));
+        setStoryError(null);
+      },
+      (error: unknown) => {
+        if (isCurrent) setStoryError(error instanceof Error ? error.message : 'The stories could not be searched.');
+      }
+    );
+    return () => {
+      isCurrent = false;
+    };
+  }, [words]);
+
+  return { inStories, storyError };
+}
+
+/** Words already looked up during this visit. */
+const storyHits = new Map<string, string[]>();
 
 function describeResults(count: number, { city, artist }: ExploreFilters): string {
   const where = city ? ` in ${city}` : '';
@@ -205,6 +255,7 @@ function Filters({ pins, filters, onChange }: FiltersProps) {
           ref={input}
           type="search"
           enterKeyHint="search"
+          aria-keyshortcuts="/"
           aria-label="Search by song, artist or street"
           placeholder="Song, artist or street"
           defaultValue={filters.query}
@@ -277,7 +328,7 @@ function Select({ label, value, all, options, onChange, className = '' }: Select
 
 function SelectedCard({ pin, onClose }: { pin: NormalizedPin; onClose: () => void }) {
   return (
-    <article className="absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-[460px] gap-4 rounded-[24px] bg-white p-3 shadow-float">
+    <article className="stop-card absolute inset-x-4 bottom-[calc(1rem+var(--player))] z-10 mx-auto flex max-w-[460px] gap-4 rounded-[24px] bg-white p-3 shadow-float">
       <PinPicture key={pin.id} pin={pin} sizes="128px" className="h-auto w-28 flex-none rounded-2xl sm:w-32" />
       <div className="flex min-w-0 flex-1 flex-col py-1">
         <h2 className="title line-clamp-2 pr-10 text-[20px] leading-6">

@@ -20,7 +20,7 @@ export default function SearchPill({ cities, artists }: { cities: MusicCity[]; a
       <span aria-hidden="true" className="mx-5 h-px bg-line md:mx-0 md:my-3 md:h-auto md:w-px" />
       <label className={FIELD}>
         <span className="text-sm leading-5 font-semibold">Artist or song</span>
-        <input name="q" list="home-artists" autoComplete="off" placeholder="Pink Floyd, Penny Lane" className={INPUT} />
+        <input name="q" aria-keyshortcuts="/" list="home-artists" autoComplete="off" placeholder="Pink Floyd, Penny Lane" className={INPUT} />
       </label>
       <button type="submit" className="btn btn-solid min-h-14 md:min-h-0 md:rounded-[30px] md:px-8">
         <SearchIcon />

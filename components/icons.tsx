@@ -79,6 +79,15 @@ export function DownIcon(props: IconProps) {
   );
 }
 
+export function LocateIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="6" />
+      <path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5" />
+    </Icon>
+  );
+}
+
 export function MapIcon(props: IconProps) {
   return (
     <Icon {...props}>

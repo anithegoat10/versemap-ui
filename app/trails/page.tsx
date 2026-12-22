@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import TrailBuilder from '../../components/TrailBuilder';
 import TrailCard from '../../components/TrailCard';
 import { getPins } from '../../lib/cachedPins';
-import { listTrails } from '../../lib/discover';
+import { listAllTrails } from '../../lib/curatedTrails';
 
 export const metadata: Metadata = {
   title: 'Listening trails',
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function TrailsPage() {
-  const trails = listTrails(await getPins());
+  const trails = listAllTrails(await getPins());
   return (
     <>
       <div className="page pt-10 md:pt-14">

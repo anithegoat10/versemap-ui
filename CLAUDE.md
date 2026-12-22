@@ -23,6 +23,7 @@ Pages are server components that read cached pins (`lib/cachedPins.ts`, refreshe
 - `app/place/[id]/page.tsx`: place page. `components/PlaceBand.tsx` is the photo and cover pairing, `AudioBar.tsx` the preview
 - `app/trails/page.tsx`, `app/trails/[slug]/page.tsx`: trails made from the data by `lib/discover.ts`, and `components/TrailBuilder.tsx` (Smart Builder, Spotify taste)
 - `app/my-trip/page.tsx` + `components/TripView.tsx`: saved stops, kept in `localStorage`. `?stops=id1,id2` shows someone else's trip instead, and saving it adds to yours
+- `lib/curated-trails.json` + `lib/curatedTrails.ts`: trails written by hand or drafted by `versemap-pipeline --generate-trails`. To add one, copy its object from the draft's JSON into the list: only `slug`, `title`, `years`, `description` and each stop's `id` and `transition` are read, the rest comes from the live pins
 - `components/Itinerary.tsx`: stop list, street distances, Spotify export and Google Maps links, shared by trails, the builder and My Trip
 - `components/WalkMode.tsx`: the full-screen guided walk behind "Start the trail". Reads the stories when it opens
 - `components/MiniPlayer.tsx`: the preview that is playing, on every page. Sets `--player`, the room it takes, in `globals.css`

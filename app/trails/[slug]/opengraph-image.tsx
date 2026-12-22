@@ -1,5 +1,5 @@
 import { getPins } from '../../../lib/cachedPins';
-import { listTrails } from '../../../lib/discover';
+import { listAllTrails } from '../../../lib/curatedTrails';
 import { CARD_SIZE, drawShareCard, loadPhoto } from '../../../lib/shareCard';
 
 const PHOTOS = 3;
@@ -10,7 +10,7 @@ export const contentType = 'image/png';
 
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const trail = listTrails(await getPins()).find((option) => option.slug === slug);
+  const trail = listAllTrails(await getPins()).find((option) => option.slug === slug);
   if (!trail) return new Response('Trail not found', { status: 404 });
   // Two stops can share one photo.
   const byPhoto = new Map(trail.stops.filter((stop) => stop.photoUrl).map((stop) => [stop.photoUrl, stop]));

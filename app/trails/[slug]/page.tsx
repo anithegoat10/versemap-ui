@@ -51,14 +51,20 @@ export default function TrailPage({ params }: PageProps<'/trails/[slug]'>) {
 async function TrailDetail({ params }: Pick<PageProps<'/trails/[slug]'>, 'params'>) {
   const trail = await getTrail(params);
   if (!trail) notFound();
+  const intro = `${trail.years ? `${trail.years}. ` : ''}${trail.description}`;
   return (
     <>
       <h1 className="title max-w-[20ch] text-[42px] leading-[1.05] md:text-[60px] xl:text-[72px]">{trail.title}</h1>
       <p className="mt-5 mb-10 max-w-[56ch] text-lg leading-7 text-muted md:text-xl md:leading-8">
-        {trail.years && `${trail.years}. `}
-        {trail.description}
+        {intro}
       </p>
-      <Itinerary name={trail.title} stops={trail.stops} reasons={trail.transitions}>
+      <Itinerary
+        name={trail.title}
+        intro={intro}
+        path={`/trails/${trail.slug}`}
+        stops={trail.stops}
+        reasons={trail.transitions}
+      >
         <AddStopsButton ids={trail.stops.map((stop) => stop.id)} />
       </Itinerary>
     </>

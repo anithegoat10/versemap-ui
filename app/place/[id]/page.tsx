@@ -9,8 +9,10 @@ import PlaceBand from '../../../components/PlaceBand';
 import SaveButton from '../../../components/SaveButton';
 import { getPin, getPins } from '../../../lib/cachedPins';
 import { artistHref, cityHref, listNearby, photosFirst } from '../../../lib/discover';
-import { describeSong } from '../../../lib/pinData';
-import { buildGoogleMapsUrl } from '../../../lib/routing';
+import { buildPlaceJsonLd, toScript } from '../../../lib/jsonLd';
+import { describeSong, getAddress } from '../../../lib/pinData';
+import { buildGoogleMapsUrl, estimateLegTravelMinutes } from '../../../lib/routing';
+import { listAround } from '../../../lib/venues';
 
 const PREBUILT = 100;
 const RELATED = 4;
@@ -62,15 +64,23 @@ async function Place({ params }: Pick<PageProps<'/place/[id]'>, 'params'>) {
   const [pin, pins] = await Promise.all([getPin(id), getPins()]);
   if (!pin) notFound();
 
-  const nearby = listNearby(pins, pin, RELATED);
-  const nearbyIds = new Set(nearby.map((item) => item.pin.id));
+  const around = listAround(pins, pin);
+  const { here } = around;
+  const walk = around.walk.slice(0, RELATED);
+  // Out in the country nothing is within a walk, so the nearest places by car take its place.
+  const nearby =
+    walk.length === 0
+      ? listNearby(pins, pin, RELATED + here.length).filter((item) => !here.some((other) => other.pin === item.pin))
+      : [];
+  const nearbyIds = new Set([...here, ...walk, ...nearby].map((item) => item.pin.id));
   const more = photosFirst(
     pins.filter((other) => other.artist === pin.artist && other.id !== pin.id && !nearbyIds.has(other.id))
   ).slice(0, RELATED);
-  const address = [pin.streetAddress, pin.neighborhood, pin.city, pin.country].filter(Boolean);
+  const address = getAddress(pin);
 
   return (
     <article>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: toScript(buildPlaceJsonLd(pin)) }} />
       <PlaceBand pin={pin} />
 
       <div className="page">
@@ -148,6 +158,20 @@ async function Place({ params }: Pick<PageProps<'/place/[id]'>, 'params'>) {
           </aside>
         </div>
 
+        {0 < here.length && (
+          <Related title="Also recorded or played here">
+            {here.map((item) => (
+              <PinCard key={item.pin.id} pin={item.pin} sizes={RELATED_SIZES} note={describeDistance(item.distanceKm)} />
+            ))}
+          </Related>
+        )}
+        {0 < walk.length && (
+          <Related title="A short walk away">
+            {walk.map((item) => (
+              <PinCard key={item.pin.id} pin={item.pin} sizes={RELATED_SIZES} note={describeWalk(item.distanceKm)} />
+            ))}
+          </Related>
+        )}
         {0 < nearby.length && (
           <Related title="Nearby landmarks">
             {nearby.map((item) => (
@@ -181,6 +205,12 @@ function Related({ title, children }: { title: string; children: React.ReactNode
 }
 
 function describeDistance(km: number): string {
+  if (km < 0.01) return 'at this address';
   if (km < 0.05) return 'next door';
   return km < 1 ? `${Math.round(km * 20) * 50} m away` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km away`;
+}
+
+/** The distance is a straight line, so the time is a little short. */
+function describeWalk(km: number): string {
+  return `${describeDistance(km)}, about ${Math.max(1, estimateLegTravelMinutes(km, 'WALKING'))} min on foot`;
 }

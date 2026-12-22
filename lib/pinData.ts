@@ -249,3 +249,14 @@ export function normalizeDatabaseRow(row: PinRow): PinDetails {
 export function describeSong(pin: Pick<NormalizedPin, 'artist' | 'songOrAlbum' | 'releaseYear'>): string {
   return [pin.artist, pin.songOrAlbum, pin.releaseYear].filter(Boolean).join(', ');
 }
+
+/** From the street to the country, without gaps for missing parts. */
+export function getAddress(pin: NormalizedPin): string[] {
+  return [pin.streetAddress, pin.neighborhood, pin.city, pin.country].filter((line) => line !== null);
+}
+
+/** The start of a text, cut after a whole word. */
+export function excerpt(text: string, length: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length <= length ? flat : `${flat.slice(0, length).replace(/[\s,;:.]+\S*$/, '')}…`;
+}

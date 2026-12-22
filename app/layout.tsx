@@ -5,6 +5,7 @@ import AppEffects from '../components/AppEffects';
 import MiniPlayer from '../components/MiniPlayer';
 import NoticeBar from '../components/NoticeBar';
 import SiteHeader from '../components/SiteHeader';
+import { SITE_URL } from '../lib/siteUrl';
 import './globals.css';
 
 const figtree = Figtree({ variable: '--font-figtree', subsets: ['latin'] });
@@ -14,7 +15,7 @@ const description =
   'Find the studios, streets and stages behind real songs. Read the story, play 30 seconds, then plan the walk.';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://versemap-ui.vercel.app'),
+  metadataBase: new URL(SITE_URL),
   title: { default: 'VerseMap: stand where the song happened', template: '%s | VerseMap' },
   description,
   openGraph: { siteName: 'VerseMap', type: 'website', description },

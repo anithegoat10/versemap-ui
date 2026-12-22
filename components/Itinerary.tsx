@@ -6,7 +6,6 @@ import { describeSong } from '../lib/pinData';
 import {
   FAR_KM,
   STOP_DWELL_MINUTES,
-  buildGoogleMapsDirectionsUrl,
   buildStraightLegs,
   describeLeg,
   formatDurationMinutes,
@@ -15,6 +14,7 @@ import {
 import { connectSpotify, exportPlaylist, spotifyStore } from '../lib/spotify';
 import type { NormalizedPin, SpotifyExportApiResponse, TravelMode } from '../lib/types';
 import { useStreetRoute } from '../lib/useStreetRoute';
+import FieldGuide from './FieldGuide';
 import { CloseIcon, DownIcon, UpIcon } from './icons';
 import LazyMap from './LazyMap';
 import { StatusLine } from './PinCard';
@@ -24,12 +24,14 @@ import SaveButton from './SaveButton';
 import WalkMode from './WalkMode';
 
 const WALKABLE_LEG_KM = 4;
-/** Google Maps takes a start, nine stops and an end in one link. */
-const MAPS_LIMIT = 11;
 
 interface ItineraryProps {
   /** Also names the Spotify playlist. */
   name: string;
+  /** Printed at the top of the pocket guide. */
+  intro?: string;
+  /** The trail's own page. Without one, the pocket guide links to the stops themselves. */
+  path?: string;
   stops: NormalizedPin[];
   initialMode?: TravelMode;
   /** Why each stop was picked, or how to get there, by pin id. */
@@ -40,7 +42,7 @@ interface ItineraryProps {
   children?: React.ReactNode;
 }
 
-export default function Itinerary({ name, stops, initialMode, reasons, onChange, children }: ItineraryProps) {
+export default function Itinerary({ name, intro, path, stops, initialMode, reasons, onChange, children }: ItineraryProps) {
   const isWalkable = useMemo(
     () => buildStraightLegs(stops, 'WALKING').every((leg) => leg.km <= WALKABLE_LEG_KM),
     [stops]
@@ -107,9 +109,10 @@ export default function Itinerary({ name, stops, initialMode, reasons, onChange,
                 </label>
               ))}
             </fieldset>
-            <MapsLinks stops={stops} mode={mode} />
           </div>
         )}
+
+        <FieldGuide name={name} intro={intro} path={path} stops={stops} mode={mode} reasons={reasons} />
 
         <ol className="mt-8">
           {stops.map((stop, index) => (
@@ -217,25 +220,6 @@ function RoundButton(props: { label: string; isDisabled?: boolean; onClick: () =
       {props.children}
     </button>
   );
-}
-
-/** Long routes become several links that each start where the last one ended. */
-function MapsLinks({ stops, mode }: { stops: NormalizedPin[]; mode: TravelMode }) {
-  const parts: NormalizedPin[][] = [];
-  for (let start = 0; start < stops.length - 1; start += MAPS_LIMIT - 1) {
-    parts.push(stops.slice(start, start + MAPS_LIMIT));
-  }
-  return parts.map((part, index) => (
-    <a
-      key={part[0].id}
-      href={buildGoogleMapsDirectionsUrl(part, mode)}
-      target="_blank"
-      rel="noreferrer"
-      className="flex min-h-11 items-center font-semibold text-plaque underline underline-offset-4"
-    >
-      {parts.length === 1 ? 'Open the route in Google Maps' : `Google Maps, part ${index + 1}`}
-    </a>
-  ));
 }
 
 function ExportButton({ name, stops }: { name: string; stops: NormalizedPin[] }) {

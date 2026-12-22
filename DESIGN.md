@@ -45,12 +45,16 @@ Use the token classes (`bg-plaque`, `text-muted`), not hex values. No second acc
 - **Pictures**: always through `PinPicture`. It falls back from photo to cover to a blue plaque, so there is never an empty box.
 - **Trail cards**: picture, name, length, then the first three or four stops as a numbered list. Numbers are only for the order of stops.
 - **Homepage cities**: four circles, then at most eight pills and "See all cities".
+- **Year timeline**: decade pills, then one line with two plaque handles. On phones it stays above the map.
+- **Pocket guide** (print only): white paper, Newsreader names and stories, outlined plaque numbers, song and tips in a narrow right column. A stop never breaks over two pages. No photos.
 - **Spotify**: wherever the site offers Connect Spotify as a way to get a trail, "Pick your favorite artists" sits next to it.
 
 ## Map
 
 - Mapbox Light, flat, recoloured: land `#f7f8fa`, parks `#e3ebe2`, water `#b9cfe9`. No satellite, globe or 3D.
-- Loose pins and cluster rings are muted `#7f91ad`. Only the hovered or selected pin gets colour: its own picture in a plaque ring.
+- Clusters are blue plaques: a solid plaque disc with a thin white ring and the number of stories in white. Clicking one zooms in.
+- Loose pins are muted `#7f91ad`. An address with several stories is a white disc with a muted ring, its number, and "2 stories here" beside it. It opens a card that lists every story.
+- Only the hovered or selected pin shows a picture: its own, in a plaque ring.
 - Routes are a plaque line with numbered plaque markers. Numbers that would overlap move apart, and a small dot marks the real spot.
 - The map frames all its pins, with extra room on the right for the zoom buttons, until the visitor moves it.
 

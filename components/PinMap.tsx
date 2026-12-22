@@ -2,11 +2,12 @@
 
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { GeoJSONSource, Map as MapboxInstance } from 'mapbox-gl';
+import type { ExpressionSpecification, GeoJSONSource, Map as MapboxInstance } from 'mapbox-gl';
 import MapboxMap, { Layer, Marker, NavigationControl, Source } from 'react-map-gl/mapbox';
 import type { LayerProps, MapMouseEvent, MapRef } from 'react-map-gl/mapbox';
 import { separateMarkers } from '../lib/mapLayout';
 import type { NormalizedPin, RouteLeg } from '../lib/types';
+import { groupByVenue } from '../lib/venues';
 import PinPicture from './PinPicture';
 
 const PLAQUE = '#174a9c';
@@ -26,39 +27,51 @@ function getHit(event: MapMouseEvent): MapHit | undefined {
   return event.features?.[0] as unknown as MapHit | undefined;
 }
 
-const CLUSTER_MAX_ZOOM = 14;
-const CLUSTER_RADIUS_PX = 42;
+/** Past this zoom, spreadPins leaves enough room to tap each marker. */
+const CLUSTER_MAX_ZOOM = 15;
+const CLUSTER_RADIUS_PX = 44;
 /** More room on the right, where the zoom buttons sit. Clusters reach 30px past their centre. */
 const FIT = { padding: { top: 64, bottom: 64, left: 56, right: 88 }, maxZoom: 14.5 };
 
-// Unpicked pins stay quiet so that the one you point at stands out.
+const MAP_FONT = ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'];
+const isCluster: ExpressionSpecification = ['has', 'point_count'];
+const isStack: ExpressionSpecification = ['all', ['!', isCluster], ['<', 1, ['get', 'stories']]];
+
+/** A blue plaque: a solid disc with a thin white ring inside its edge, and the number of stories. */
 const CLUSTERS: LayerProps = {
   id: 'clusters',
   type: 'circle',
-  filter: ['has', 'point_count'],
+  filter: isCluster,
   paint: {
-    'circle-color': '#ffffff',
-    'circle-radius': ['step', ['get', 'point_count'], 18, 10, 22, 50, 28],
+    'circle-color': PLAQUE,
+    'circle-radius': ['step', ['get', 'stories'], 20, 10, 24, 50, 30],
     'circle-stroke-width': 2,
-    'circle-stroke-color': MUTED_PIN,
+    'circle-stroke-color': '#ffffff',
+  },
+};
+const CLUSTER_RINGS: LayerProps = {
+  id: 'cluster-rings',
+  type: 'circle',
+  filter: isCluster,
+  paint: {
+    'circle-color': PLAQUE,
+    'circle-radius': ['step', ['get', 'stories'], 15.5, 10, 19.5, 50, 25.5],
+    'circle-stroke-width': 1.5,
+    'circle-stroke-color': '#ffffff',
   },
 };
 const CLUSTER_COUNT: LayerProps = {
   id: 'cluster-count',
   type: 'symbol',
-  filter: ['has', 'point_count'],
-  layout: {
-    'text-field': '{point_count_abbreviated}',
-    'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
-    'text-size': 14,
-    'text-allow-overlap': true,
-  },
-  paint: { 'text-color': '#17202e' },
+  filter: isCluster,
+  layout: { 'text-field': ['to-string', ['get', 'stories']], 'text-font': MAP_FONT, 'text-size': 14, 'text-allow-overlap': true },
+  paint: { 'text-color': '#ffffff' },
 };
+// Unpicked pins stay quiet so that the one you point at stands out.
 const DOTS: LayerProps = {
   id: 'dots',
   type: 'circle',
-  filter: ['!', ['has', 'point_count']],
+  filter: ['all', ['!', isCluster], ['==', 1, ['get', 'stories']]],
   paint: {
     'circle-color': MUTED_PIN,
     'circle-radius': 9,
@@ -66,13 +79,44 @@ const DOTS: LayerProps = {
     'circle-stroke-color': '#ffffff',
   },
 };
+/** One address with several stories. */
+const STACKS: LayerProps = {
+  id: 'stacks',
+  type: 'circle',
+  filter: isStack,
+  paint: { 'circle-color': '#ffffff', 'circle-radius': 13, 'circle-stroke-width': 2, 'circle-stroke-color': MUTED_PIN },
+};
+const STACK_COUNT: LayerProps = {
+  id: 'stack-count',
+  type: 'symbol',
+  filter: isStack,
+  layout: { 'text-field': ['to-string', ['get', 'stories']], 'text-font': MAP_FONT, 'text-size': 13, 'text-allow-overlap': true },
+  paint: { 'text-color': '#17202e' },
+};
+/** Steps aside where it would cover another marker's label, and leaves while the address shows its picture. */
+const styleStackBadge = (activeVenueId: string): LayerProps => ({
+  id: 'stack-badge',
+  type: 'symbol',
+  filter: ['all', isStack, ['!=', activeVenueId, ['get', 'pinId']]],
+  layout: {
+    'text-field': ['concat', ['get', 'stories'], ' stories here'],
+    'text-font': MAP_FONT,
+    'text-size': 13,
+    'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+    'text-radial-offset': 1.4,
+  },
+  paint: { 'text-color': '#17202e', 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
+});
 /** Invisible, and large enough to tap. */
 const DOT_TARGETS: LayerProps = {
   id: 'dot-targets',
   type: 'circle',
-  filter: ['!', ['has', 'point_count']],
+  filter: ['!', isCluster],
   paint: { 'circle-radius': 22, 'circle-opacity': 0 },
 };
+/** Clusters count stories, not markers. */
+const CLUSTER_PROPERTIES = { stories: ['+', ['get', 'stories']] };
+
 /** In Walk Mode the leg you are on is strong and the rest step back. Dashes mean the line ignores the streets. */
 function styleRoute(activeLeg: number | null, isStraight: boolean): { casing: LayerProps; line: LayerProps } {
   const isActive = ['==', ['get', 'leg'], activeLeg ?? -1];
@@ -115,6 +159,8 @@ const ROUTE_STOPS: LayerProps = {
 function paintMap(map: MapboxInstance) {
   for (const layer of map.getStyle().layers ?? []) {
     const { id } = layer;
+    // Our own markers and routes already have their colours.
+    if (layer.source === 'pins' || layer.source === 'route' || layer.source === 'route-stops') continue;
     if (id === 'poi-label' || id === 'airport-label') map.setLayoutProperty(id, 'visibility', 'none');
     else if (layer.type === 'background') map.setPaintProperty(id, 'background-color', LAND);
     else if (id === 'landuse') {
@@ -139,26 +185,38 @@ function paintMap(map: MapboxInstance) {
   }
 }
 
-/** Fans out pins that share a doorstep, so that each one can still be picked. */
-function spreadPins(pins: NormalizedPin[]): { pin: NormalizedPin; lng: number; lat: number }[] {
-  const sameSpotDegrees = 0.00055;
-  const offsetDegrees = 0.00026;
-  // Pins in rows of latitude, so that each one is compared with its neighbours and not with every pin.
+interface Venue {
+  pins: NormalizedPin[];
+  lng: number;
+  lat: number;
+}
+
+/** One marker for each address. Neighbours a few doors apart are pushed away from each other, so that each can be tapped. */
+function spreadPins(pins: NormalizedPin[]): Venue[] {
+  const neighbourDegrees = 0.00055;
+  const pushDegrees = 0.0002;
+  const venues = groupByVenue(pins);
+  // Venues in rows of latitude, so that each one is compared with its neighbours and not with every venue.
   const rows = new Map<number, NormalizedPin[]>();
-  const rowOf = (pin: NormalizedPin) => Math.floor(pin.lat / sameSpotDegrees);
-  for (const pin of pins) rows.set(rowOf(pin), [...(rows.get(rowOf(pin)) ?? []), pin]);
-  return pins.map((pin) => {
-    const near = [-1, 0, 1].flatMap((step) => rows.get(rowOf(pin) + step) ?? []);
-    const group = near.filter(
-      (other) =>
-        Math.abs(other.lat - pin.lat) < sameSpotDegrees && Math.abs(other.lng - pin.lng) < sameSpotDegrees
-    );
-    if (group.length < 2) return { pin, lng: pin.lng, lat: pin.lat };
-    const angle = (group.indexOf(pin) * 2 * Math.PI) / group.length;
+  const rowOf = (pin: NormalizedPin) => Math.floor(pin.lat / neighbourDegrees);
+  for (const [first] of venues) rows.set(rowOf(first), [...(rows.get(rowOf(first)) ?? []), first]);
+  return venues.map((venue) => {
+    const [first] = venue;
+    const near = [-1, 0, 1]
+      .flatMap((step) => rows.get(rowOf(first) + step) ?? [])
+      .filter(
+        (other) =>
+          other !== first &&
+          Math.abs(other.lat - first.lat) < neighbourDegrees &&
+          Math.abs(other.lng - first.lng) < neighbourDegrees
+      );
+    if (near.length === 0) return { pins: venue, lng: first.lng, lat: first.lat };
+    const mean = (key: 'lat' | 'lng') => near.reduce((sum, other) => sum + other[key], 0) / near.length;
+    const angle = Math.atan2(first.lat - mean('lat'), first.lng - mean('lng'));
     return {
-      pin,
-      lng: pin.lng + Math.cos(angle) * offsetDegrees,
-      lat: pin.lat + Math.sin(angle) * offsetDegrees,
+      pins: venue,
+      lng: first.lng + Math.cos(angle) * pushDegrees,
+      lat: first.lat + Math.sin(angle) * pushDegrees,
     };
   });
 }
@@ -186,6 +244,7 @@ interface PinMapProps {
   me?: { lat: number; lng: number } | null;
   activeId?: string | null;
   onHover?: (id: string | null) => void;
+  /** Gets the first pin of the picked address. groupByVenue has the others. */
   onSelect?: (id: string | null) => void;
   /** Leaves page scrolling alone: zooming needs Ctrl, Cmd or two fingers. */
   isEmbedded?: boolean;
@@ -216,14 +275,18 @@ export default function PinMap({
   const isRoute = legs !== undefined;
   const spread = useMemo(() => spreadPins(pins), [pins]);
   const offsets = useMemo(() => (isRoute ? separateMarkers(pins, zoom) : []), [isRoute, pins, zoom]);
-  const active = spread.find(({ pin }) => pin.id === activeId);
+  const active = spread.find((venue) => venue.pins.some((pin) => pin.id === activeId));
+  const activePin = active?.pins.find((pin) => pin.id === activeId);
+
+  const activeVenueId = active?.pins[0].id ?? '';
+  const stackBadge = useMemo(() => styleStackBadge(activeVenueId), [activeVenueId]);
 
   const pinData = useMemo(
     () => ({
       type: 'FeatureCollection' as const,
-      features: spread.map(({ pin, lng, lat }) => ({
+      features: spread.map(({ pins: [first, ...others], lng, lat }) => ({
         type: 'Feature' as const,
-        properties: { pinId: pin.id },
+        properties: { pinId: first.id, stories: 1 + others.length },
         geometry: { type: 'Point' as const, coordinates: [lng, lat] },
       })),
     }),
@@ -269,10 +332,16 @@ export default function PinMap({
   const fittedKey = useRef(frameKey);
   useEffect(() => {
     if (fittedKey.current === frameKey || framed.length === 0) return;
-    fittedKey.current = frameKey;
-    hasMoved.current = false;
-    mapRef.current?.fitBounds(getBounds(framed), { ...FIT, duration: 900 });
-  }, [frameKey, framed]);
+    const fit = () => {
+      fittedKey.current = frameKey;
+      hasMoved.current = false;
+      mapRef.current?.fitBounds(getBounds(framed), { ...FIT, duration: 900 });
+    };
+    if (isRoute) return fit();
+    // Filters can change many times a second. The camera waits until they rest.
+    const timer = setTimeout(fit, 300);
+    return () => clearTimeout(timer);
+  }, [frameKey, framed, isRoute]);
 
   function handleClick(event: MapMouseEvent) {
     const hit = getHit(event);
@@ -368,10 +437,15 @@ export default function PinMap({
             cluster
             clusterMaxZoom={CLUSTER_MAX_ZOOM}
             clusterRadius={CLUSTER_RADIUS_PX}
+            clusterProperties={CLUSTER_PROPERTIES}
           >
             <Layer {...CLUSTERS} />
+            <Layer {...CLUSTER_RINGS} />
             <Layer {...CLUSTER_COUNT} />
             <Layer {...DOTS} />
+            <Layer {...STACKS} />
+            <Layer {...STACK_COUNT} />
+            <Layer {...stackBadge} />
             <Layer {...DOT_TARGETS} />
           </Source>
         )}
@@ -413,11 +487,11 @@ export default function PinMap({
           </Marker>
         )}
 
-        {!isRoute && active && (
+        {!isRoute && active && activePin && (
           <Marker longitude={active.lng} latitude={active.lat} style={{ pointerEvents: 'none', zIndex: 2 }}>
             <PinPicture
-              key={active.pin.id}
-              pin={active.pin}
+              key={activePin.id}
+              pin={activePin}
               sizes="60px"
               className="size-[60px] rounded-full border-4 border-white bg-white outline-[3px] outline-plaque outline-solid transition-[opacity,scale] duration-150 ease-out starting:scale-90 starting:opacity-0"
             />

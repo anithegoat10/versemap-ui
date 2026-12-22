@@ -65,7 +65,7 @@ export default function PinReview({ pin, draft, failure, isEditing, onToggleEdit
     <article aria-label={pin.title} className="overflow-hidden rounded-[28px] shadow-float">
       {!isReport && (
         <div className="grid grid-cols-1 bg-mist sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <div className="h-[260px] md:h-[340px]">
+          <div className="h-[260px] md:h-[280px]">
             {isShown && (
               <TriageMap
                 pinId={pin.id}

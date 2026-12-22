@@ -91,7 +91,16 @@ export default function SuggestForm({ pins }: { pins: PinOption[] }) {
   const cities = [...new Set(pins.map((pin) => pin.city))];
 
   return (
-    <form ref={form} noValidate onSubmit={submit} className="self-start rounded-[28px] p-5 shadow-float md:p-8">
+    <form
+      ref={form}
+      noValidate
+      onSubmit={submit}
+      onChange={(event) => {
+        const { name } = event.target as unknown as HTMLInputElement;
+        if (name in fields) setFields(Object.fromEntries(Object.entries(fields).filter(([field]) => field !== name)));
+      }}
+      className="self-start rounded-[28px] p-5 shadow-float md:p-8"
+    >
       <div role="group" aria-label="What to send" className="flex flex-wrap gap-2.5">
         {TYPES.map(({ id, label }) => (
           <button

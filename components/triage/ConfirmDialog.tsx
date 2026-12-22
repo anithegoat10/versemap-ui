@@ -13,8 +13,11 @@ interface ConfirmDialogProps {
 /** Mounted while open. Escape and the backdrop cancel it. */
 export default function ConfirmDialog({ title, body, action, onConfirm, onClose }: ConfirmDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
+    // A stray Return must not confirm.
+    cancel.current?.focus();
   }, []);
 
   return (
@@ -43,7 +46,7 @@ export default function ConfirmDialog({ title, body, action, onConfirm, onClose 
           >
             {action}
           </button>
-          <button type="button" onClick={() => dialog.current?.close()} className="btn btn-line">
+          <button ref={cancel} type="button" onClick={() => dialog.current?.close()} className="btn btn-line">
             Cancel
           </button>
         </div>

@@ -218,7 +218,7 @@ export default function TriageStudio() {
                 </div>
               )}
             </div>
-            <ul ref={list} aria-label="Queue" className="max-h-[70dvh] overflow-y-auto lg:max-h-[calc(100dvh-var(--header)-150px)]">
+            <ul ref={list} aria-label="Queue" className="relative max-h-[70dvh] overflow-y-auto lg:max-h-[calc(100dvh-var(--header)-150px)]">
               {shown.map((pin) => (
                 <li
                   key={pin.id}
@@ -244,7 +244,7 @@ export default function TriageStudio() {
                       // On a phone the landmark is above the list.
                       if (review.current && review.current.getBoundingClientRect().top < 0) review.current.scrollIntoView();
                     }}
-                    className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 text-left -outline-offset-3"
+                    className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 pl-2 text-left -outline-offset-3"
                   >
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate font-semibold ${pin === current ? 'text-plaque' : ''}`}>{pin.title}</span>

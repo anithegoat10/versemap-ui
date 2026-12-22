@@ -1,0 +1,96 @@
+[
+  {
+    "slug": "manhattan-historic-venues-and-album-sleeves",
+    "title": "Manhattan historic venues and album sleeves",
+    "years": "1961 to 1975",
+    "description": "This walk traces historic musical landmarks across New York where celebrated album covers were photographed and influential performances occurred between 1961 and 1975. Each stop highlights the city streets, basement cafes, and residential facades that framed defining recordings by Bob Dylan and Led Zeppelin.",
+    "stops": [
+      {
+        "id": "95a71044-52c1-430d-b13c-ff3f1faf44d8",
+        "title": "Jones Street & West 4th Street (The Freewheelin' Bob Dylan Album Cover)",
+        "transition": "The walk begins at Jones Street and West 4th Street, the slushy West Village setting Don Hunstein photographed for the Freewheelin’ album cover in 1963."
+      },
+      {
+        "id": "26d1a45f-bb28-4afa-bb8a-c69a627dfa68",
+        "title": "Cafe Wha?",
+        "transition": "From that album cover location, the tour continues to MacDougal Street to visit Cafe Wha? because it was the first club Bob Dylan entered in January 1961 to play harmonica behind Fred Neil."
+      },
+      {
+        "id": "d587fc70-4073-4ff0-b460-13ed81e2ec5b",
+        "title": "The Gaslight Cafe",
+        "transition": "Moving down MacDougal Street from Cafe Wha?, the walk arrives at The Gaslight Cafe because this basement room provided the stage where Bob Dylan debuted his September 1962 song before the Cuban Missile Crisis."
+      },
+      {
+        "id": "38aa3292-a56e-4d58-99e8-701917588158",
+        "title": "The Bitter End",
+        "transition": "Departing The Gaslight Cafe, the journey leads to 147 Bleecker Street at The Bitter End because this folk club hosted Bob Dylan for his 1975 Rolling Thunder Revue rehearsals."
+      },
+      {
+        "id": "1e0d5a63-b373-4d0d-aa8c-749a5e0d989a",
+        "title": "Physical Graffiti Tenement (96 & 98 St. Mark's Place)",
+        "transition": "Following those 1975 rehearsal spaces, the walk travels to St. Mark’s Place in the East Village because its twin tenement buildings served as the 1975 album sleeve for Physical Graffiti by Led Zeppelin."
+      },
+      {
+        "id": "ad2f3614-c59e-44c5-a963-908a92435da0",
+        "title": "Highway 61 Revisited — Album Cover Steps (Gramercy Park)",
+        "transition": "Leaving the East Village tenements, the walk concludes at 4 Gramercy Park West because its brownstone stoop provided the outdoor portrait location for the 1965 Highway 61 Revisited cover."
+      }
+    ]
+  },
+  {
+    "slug": "central-london-historic-rock-landmarks",
+    "title": "Central London historic rock landmarks",
+    "years": "1963 to 1969",
+    "description": "This route explores memorable central London addresses connected to historic musical milestones by The Beatles and Jimi Hendrix between 1963 and 1969. The stops highlight landmark performance halls, residential quarters, and the rooftop site of a legendary farewell concert.",
+    "stops": [
+      {
+        "id": "e8f9f105-1a26-4128-ab73-53904ded96d6",
+        "title": "Royal Albert Hall",
+        "transition": "The walk begins at the Royal Albert Hall on Kensington Gore in Knightsbridge, celebrated for the Victorian dome referenced in the final verse of the 1967 Beatles song A Day in the Life."
+      },
+      {
+        "id": "3ce107c9-4891-4dbd-9ff0-c4dcbc2ba503",
+        "title": "Handel Hendrix House",
+        "transition": "Leaving the concert hall, the walk crosses Hyde Park to Mayfair, where Handel Hendrix House at 25 Brook Street preserves the restored rooms and record collection belonging to Jimi Hendrix."
+      },
+      {
+        "id": "0e8bb0c9-204f-4d1c-b4f6-5f7386d99314",
+        "title": "London Palladium",
+        "transition": "Moving past the Brook Street residences, the tour heads to Argyll Street in Soho to visit the London Palladium because its televised variety show in October 1963 generated overwhelming national hysteria around The Beatles."
+      },
+      {
+        "id": "f2648b5d-700e-43cc-bfa1-ee80fff6ec19",
+        "title": "Apple Corps Rooftop Concert Site",
+        "transition": "Departing the historic Soho theatre, the walk concludes at 3 Savile Row in Mayfair because the Apple Corps rooftop hosted the final public performance of The Beatles with Billy Preston in 1969."
+      }
+    ]
+  },
+  {
+    "slug": "south-liverpool-beatles-heritage-sites",
+    "title": "South Liverpool Beatles heritage sites",
+    "years": "1946 to 1967",
+    "description": "This walk visits the South Liverpool locations that shaped the upbringing and early artistic partnership of John Lennon and Paul McCartney. The featured places include beloved childhood grounds and the neighborhood spots that inspired classic 1967 Beatles songs.",
+    "stops": [
+      {
+        "id": "d7360662-550f-42b1-806a-6649b45e4ba3",
+        "title": "Penny Lane",
+        "transition": "The tour opens at Penny Lane in Mossley Hill, where John Lennon and Paul McCartney caught buses at the terminus as teenagers and later gathered inspiration for their 1967 song."
+      },
+      {
+        "id": "a36e9ea3-3bb2-45f2-bc1d-fa04b08fc39c",
+        "title": "Strawberry Field Gates",
+        "transition": "From that bus terminus, the route journeys to Strawberry Field in Woolton because John Lennon played in its wooded grounds as a boy before writing his 1967 song."
+      },
+      {
+        "id": "80618148-e3c5-426e-b8aa-990cbed419f9",
+        "title": "Mendips, Menlove Avenue",
+        "transition": "Located around the corner from those grounds, the walk continues to 251 Menlove Avenue because Mendips served as the childhood home where John Lennon lived with his Aunt Mimi from 1946 until 1963."
+      },
+      {
+        "id": "ca1003e8-45fe-4cd6-9e61-5817f50d17a3",
+        "title": "St. Peter's Church",
+        "transition": "Leaving the Menlove Avenue house, the walk finishes on Church Road at St. Peter’s Church because its parish hall hosted the 1957 meeting between John Lennon and Paul McCartney during a Quarrymen show."
+      }
+    ]
+  }
+]

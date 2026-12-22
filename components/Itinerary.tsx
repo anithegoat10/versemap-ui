@@ -32,7 +32,7 @@ interface ItineraryProps {
   name: string;
   stops: NormalizedPin[];
   initialMode?: TravelMode;
-  /** Why each stop was picked, by pin id. */
+  /** Why each stop was picked, or how to get there, by pin id. */
   reasons?: Record<string, string>;
   /** Present when the visitor may change the list. */
   onChange?: (stops: NormalizedPin[]) => void;

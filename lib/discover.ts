@@ -25,6 +25,8 @@ export interface Trail {
   description: string;
   stops: NormalizedPin[];
   distanceKm: number;
+  /** A line on the way to each stop, by pin id. Curated trails only. */
+  transitions?: Record<string, string>;
 }
 
 export interface ExploreFilters {
@@ -36,7 +38,7 @@ export interface ExploreFilters {
 }
 
 const ERA_TRAIL_RADIUS_KM = 60;
-const MIN_TRAIL_STOPS = 3;
+export const MIN_TRAIL_STOPS = 3;
 const MAX_TRAIL_STOPS = 12;
 const NEARBY_KM = 60;
 

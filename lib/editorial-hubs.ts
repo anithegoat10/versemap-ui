@@ -1,6 +1,7 @@
 // The data behind the city guides (/city/[slug]) and artist dossiers (/artist/[slug]).
 import { cacheLife } from 'next/cache';
-import { UNKNOWN_ARTIST, listCities, listTrails, photosFirst, toSlug } from './discover';
+import { listAllTrails } from './curatedTrails';
+import { UNKNOWN_ARTIST, listCities, photosFirst, toSlug } from './discover';
 import type { MusicCity, Trail } from './discover';
 import { resizePhoto } from './pinData';
 import type { NormalizedPin } from './types';
@@ -41,7 +42,7 @@ export function buildCityGuide(pins: NormalizedPin[], slug: string): CityGuide |
     artists: groupPins(inCity, (pin) => pin.artist).filter(({ name }) => name !== UNKNOWN_ARTIST),
     years: describeYears(inCity),
     neighborhoods: groupPins(inCity, (pin) => pin.neighborhood),
-    trails: listTrails(pins).filter((trail) => trail.stops.some((stop) => stop.city === city.name)),
+    trails: listAllTrails(pins).filter((trail) => trail.stops.some((stop) => stop.city === city.name)),
     decades: groupByDecade(inCity),
   };
 }

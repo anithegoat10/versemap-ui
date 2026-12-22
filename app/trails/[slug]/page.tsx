@@ -4,15 +4,15 @@ import { notFound } from 'next/navigation';
 import AddStopsButton from '../../../components/AddStopsButton';
 import Itinerary from '../../../components/Itinerary';
 import { getPins } from '../../../lib/cachedPins';
-import { listTrails } from '../../../lib/discover';
+import { listAllTrails } from '../../../lib/curatedTrails';
 
 async function getTrail(params: PageProps<'/trails/[slug]'>['params']) {
   const { slug } = await params;
-  return listTrails(await getPins()).find((trail) => trail.slug === slug);
+  return listAllTrails(await getPins()).find((trail) => trail.slug === slug);
 }
 
 export async function generateStaticParams() {
-  const trails = listTrails(await getPins());
+  const trails = listAllTrails(await getPins());
   // Next.js needs at least one entry. This one leads to the not found page.
   return trails.length === 0 ? [{ slug: 'none' }] : trails.map(({ slug }) => ({ slug }));
 }
@@ -58,7 +58,7 @@ async function TrailDetail({ params }: Pick<PageProps<'/trails/[slug]'>, 'params
         {trail.years && `${trail.years}. `}
         {trail.description}
       </p>
-      <Itinerary name={trail.title} stops={trail.stops}>
+      <Itinerary name={trail.title} stops={trail.stops} reasons={trail.transitions}>
         <AddStopsButton ids={trail.stops.map((stop) => stop.id)} />
       </Itinerary>
     </>

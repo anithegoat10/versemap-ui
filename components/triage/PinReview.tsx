@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { describeVisitorStatus } from '../../lib/pinData';
 import type { PendingPin } from '../../lib/types';
 import { discardDraft, editDraft } from './queue';
-import { LOCKED_FIELDS, getDraft, isCommunity, isCorrection, readCoordinates, splitStory } from './triage';
+import { getDraft, isCommunity, isCorrection, readCoordinates, splitStory } from './triage';
 import type { Draft, TextField } from './triage';
 import { FIELD } from './ui';
 
@@ -179,18 +179,12 @@ export default function PinReview({ pin, draft, failure, isEditing, onToggleEdit
                   id={`triage-${field}`}
                   value={values[field]}
                   maxLength={field === 'place_image_url' ? 1000 : 200}
-                  disabled={LOCKED_FIELDS.includes(field)}
                   autoComplete="off"
                   onChange={edit(field)}
                   className={FIELD}
                 />
               </div>
             ))}
-            {0 < LOCKED_FIELDS.length && (
-              <p className="text-[15px] leading-6 text-muted sm:col-span-2">
-                The grey fields are read-only until the approve route accepts them.
-              </p>
-            )}
             <div className="sm:col-span-2">
               <label htmlFor="triage-visitor_tip" className="mb-2 block font-semibold">
                 Visitor tip

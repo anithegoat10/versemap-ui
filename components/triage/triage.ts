@@ -10,16 +10,13 @@ export interface Place {
   lng: number;
 }
 
-const EXTRA_FIELDS = ['title', 'street_address', 'neighborhood', 'city', 'place_image_url'] as const;
-const TEXT_FIELDS = [...EXTRA_FIELDS, 'visitor_tip', 'lyric_quote'] as const;
+const TEXT_FIELDS = [
+  'title', 'street_address', 'neighborhood', 'city', 'place_image_url', 'visitor_tip', 'lyric_quote',
+] as const;
 export type TextField = (typeof TEXT_FIELDS)[number];
-
-/** The approve route ignores these, so they stay read-only until it accepts them. */
-export const LOCKED_FIELDS: readonly TextField[] = EXTRA_FIELDS;
 
 /** What the editor holds for one pin. Coordinates are text, in the form Google Maps copies. */
 export type Draft = Record<TextField | 'coordinates', string>;
-export type TriageEdits = PendingPinEdits & Partial<Record<TextField, string>>;
 
 /** Reads "51.5320, -0.1774". Zero means that no position was found. */
 export function readCoordinates(text: string): Place | null {
@@ -60,7 +57,7 @@ export function getDraft(pin: PendingPin): Draft {
 }
 
 /** Only what changed, so an untouched field keeps its stored value. A string is the reason it cannot be approved. */
-export function readEdits(pin: PendingPin, draft: Draft): TriageEdits | string {
+export function readEdits(pin: PendingPin, draft: Draft): PendingPinEdits | string {
   if (isCorrection(pin)) return 'This is a report about a live landmark. Fix the landmark, then reject the report to clear it.';
   const place = readCoordinates(draft.coordinates);
   if (!place) return 'Set the coordinates first. Click the map, or enter them like 51.5320, -0.1774.';
@@ -68,10 +65,10 @@ export function readEdits(pin: PendingPin, draft: Draft): TriageEdits | string {
   if (draft.place_image_url.trim() && !/^https:\/\/\S+$/.test(draft.place_image_url.trim())) {
     return 'The photo address must start with https://.';
   }
-  const edits: TriageEdits = place.lat !== pin.lat || place.lng !== pin.lng ? { ...place } : {};
+  const edits: PendingPinEdits = place.lat !== pin.lat || place.lng !== pin.lng ? { ...place } : {};
   for (const field of TEXT_FIELDS) {
     const text = draft[field].trim();
-    if (!LOCKED_FIELDS.includes(field) && text !== (pin[field] ?? '').trim()) edits[field] = text;
+    if (text !== (pin[field] ?? '').trim()) edits[field] = text;
   }
   return edits;
 }

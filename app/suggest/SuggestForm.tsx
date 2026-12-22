@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { LIMITS, PLACE_KINDS, readSuggestion } from './suggestion';
 import type { FieldErrors, SuggestApiResponse } from './suggestion';
 
@@ -21,9 +22,21 @@ const TYPES = [
   { id: 'correction', label: 'Report a mistake' },
 ] as const;
 
-export default function SuggestForm({ pins }: { pins: PinOption[] }) {
+interface SuggestFormProps {
+  pins: PinOption[];
+  /** Opens the form as a report about this landmark. */
+  pinId?: string | null;
+}
+
+/** "Spot an error?" on a landmark page leads here with ?pin=. */
+export function PrefilledForm({ pins }: { pins: PinOption[] }) {
+  const pinId = useSearchParams().get('pin');
+  return <SuggestForm key={pinId} pins={pins} pinId={pinId} />;
+}
+
+export default function SuggestForm({ pins, pinId = null }: SuggestFormProps) {
   const form = useRef<HTMLFormElement>(null);
-  const [type, setType] = useState<'landmark' | 'correction'>('landmark');
+  const [type, setType] = useState<'landmark' | 'correction'>(pinId ? 'correction' : 'landmark');
   const [fields, setFields] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<'open' | 'sending' | 'sent'>('open');
@@ -160,7 +173,7 @@ export default function SuggestForm({ pins }: { pins: PinOption[] }) {
           </>
         ) : (
           <Field name="pinId" label="Landmark" error={fields.pinId} isWide>
-            <select {...describe('pinId')} defaultValue="" className="select min-h-[50px] w-full min-w-0 rounded-full border-line aria-invalid:border-alert">
+            <select {...describe('pinId')} defaultValue={pins.some((pin) => pin.id === pinId) ? (pinId ?? '') : ''} className="select min-h-[50px] w-full min-w-0 rounded-full border-line aria-invalid:border-alert">
               <option value="" disabled>
                 {pins.length ? 'Choose the landmark' : 'The list could not load. Reload the page.'}
               </option>

@@ -155,6 +155,11 @@ async function Place({ params }: Pick<PageProps<'/place/[id]'>, 'params'>) {
                 Open in Maps
               </a>
             </div>
+            <p className="mt-4 text-[15px] leading-6 text-muted">
+              <Link href={`/suggest?pin=${pin.id}`} className={QUIET_LINK}>
+                Spot an error?
+              </Link>
+            </p>
           </aside>
         </div>
 

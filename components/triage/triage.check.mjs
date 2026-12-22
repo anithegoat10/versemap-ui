@@ -33,6 +33,12 @@ assert.deepEqual(ids({ reason: 'failed' }, ['2']), [2]);
 // Only changes are sent. A visitor's source link never reaches the map.
 assert.deepEqual(readEdits(pin({}), getDraft(pin({}))), {});
 assert.deepEqual(readEdits(pin({}), { ...getDraft(pin({})), coordinates: '40.7, -74' }), { lat: 40.7, lng: -74 });
+assert.deepEqual(readEdits(pin({}), { ...getDraft(pin({})), title: ' Cafe Wha ', neighborhood: 'Greenwich Village', city: '' }), {
+  title: 'Cafe Wha', neighborhood: 'Greenwich Village', city: '',
+});
+for (const bad of [{ title: ' ' }, { place_image_url: 'http://a.b/c.jpg' }]) {
+  assert.equal(typeof readEdits(pin({}), { ...getDraft(pin({})), ...bad }), 'string');
+}
 const suggested = pin({ scene_tags: ['community_submission'], lyric_quote: 'He played here.\n\nSource: https://a.b/c' });
 assert.deepEqual(splitStory(suggested), { story: 'He played here.', sourceUrl: 'https://a.b/c' });
 assert.deepEqual(readEdits(suggested, getDraft(suggested)), { lyric_quote: 'He played here.' });

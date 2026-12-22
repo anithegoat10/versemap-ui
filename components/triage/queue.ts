@@ -2,9 +2,9 @@
 // is still saved when you open another page during its five seconds.
 import { noticeStore, notify, notifyError } from '../../lib/notice';
 import { createStore } from '../../lib/store';
-import type { AdminApiResponse, PendingPin } from '../../lib/types';
+import type { AdminApiResponse, PendingPin, PendingPinEdits } from '../../lib/types';
 import { getDraft, readEdits } from './triage';
-import type { Draft, TriageEdits } from './triage';
+import type { Draft } from './triage';
 
 export const UNDO_MS = 5000;
 
@@ -15,7 +15,7 @@ interface AdminResult extends AdminApiResponse {
 interface Decision {
   pin: PendingPin;
   /** Null rejects the pin. */
-  edits: TriageEdits | null;
+  edits: PendingPinEdits | null;
 }
 
 interface QueueState {

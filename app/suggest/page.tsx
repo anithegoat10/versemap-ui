@@ -1,6 +1,7 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { getPins } from '../../lib/cachedPins';
-import SuggestForm from './SuggestForm';
+import SuggestForm, { PrefilledForm } from './SuggestForm';
 import type { PinOption } from './SuggestForm';
 
 const title = 'Suggest a landmark';
@@ -9,6 +10,8 @@ const description = 'Know a street, studio or stage behind a song? Tell us about
 export const metadata: Metadata = {
   title,
   description,
+  // Place pages link here with ?pin=, which is still this page.
+  alternates: { canonical: '/suggest' },
   openGraph: { siteName: 'VerseMap', type: 'website', title, description, url: '/suggest' },
 };
 
@@ -33,7 +36,9 @@ export default async function SuggestPage() {
           may take a while to appear.
         </p>
       </div>
-      <SuggestForm pins={pins} />
+      <Suspense fallback={<SuggestForm pins={pins} />}>
+        <PrefilledForm pins={pins} />
+      </Suspense>
     </div>
   );
 }

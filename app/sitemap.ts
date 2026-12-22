@@ -3,10 +3,10 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { PINS_TAG, getPins } from '../lib/cachedPins';
 import { listAllTrails } from '../lib/curatedTrails';
 import { UNKNOWN_ARTIST, toSlug } from '../lib/discover';
+import { SITE_URL } from '../lib/siteUrl';
 import type { NormalizedPin } from '../lib/types';
 import { supabase } from '../utils/supabase';
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || 'https://versemap-ui.vercel.app';
 const PAGE_SIZE = 1000;
 
 /** When each pin last changed. Lists do not carry this, so it is read here. */
@@ -35,7 +35,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [pins, dates] = await Promise.all([getPins(), fetchDates()]);
   const entry = (path: string, about: NormalizedPin[]) => {
     const newest = about.map((pin) => dates.get(pin.id) ?? '').sort().at(-1);
-    return { url: new URL(path, SITE).href, ...(newest ? { lastModified: new Date(newest) } : {}) };
+    return { url: new URL(path, SITE_URL).href, ...(newest ? { lastModified: new Date(newest) } : {}) };
   };
   /** One page per slug, dated by the newest pin on it. */
   const listGroups = (folder: string, getName: (pin: NormalizedPin) => string | null) => {
@@ -51,7 +51,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entry('/', pins),
     entry('/explore', pins),
     entry('/trails', pins),
-    { url: new URL('/suggest', SITE).href },
+    { url: new URL('/suggest', SITE_URL).href },
     ...listAllTrails(pins).map((trail) => entry(`/trails/${trail.slug}`, trail.stops)),
     ...listGroups('city', (pin) => pin.city),
     ...listGroups('artist', (pin) => (pin.artist === UNKNOWN_ARTIST ? null : pin.artist)),

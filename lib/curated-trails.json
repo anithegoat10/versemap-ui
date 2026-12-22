@@ -6,14 +6,9 @@
     "description": "This walk traces historic musical landmarks across New York where celebrated album covers were photographed and influential performances occurred between 1961 and 1975. Each stop highlights the city streets, basement cafes, and residential facades that framed defining recordings by Bob Dylan and Led Zeppelin.",
     "stops": [
       {
-        "id": "a43f0ff1-8713-43fe-95b4-905595d97a23",
-        "title": "Blonde on Blonde — Album Cover Location (Meatpacking District)",
-        "transition": "The walk begins at West 14th Street and Ninth Avenue in the Chelsea District, where Jerry Schatzberg photographed Bob Dylan for the 1966 Blonde on Blonde album cover on a freezing morning."
-      },
-      {
         "id": "95a71044-52c1-430d-b13c-ff3f1faf44d8",
         "title": "Jones Street & West 4th Street (The Freewheelin' Bob Dylan Album Cover)",
-        "transition": "Leaving that Chelsea street corner, the route proceeds to Jones Street and West 4th Street because this West Village crossing marks the slushy setting Don Hunstein photographed for the Freewheelin’ album cover in 1963."
+        "transition": "The walk begins at Jones Street and West 4th Street, the slushy West Village setting Don Hunstein photographed for the Freewheelin’ album cover in 1963."
       },
       {
         "id": "26d1a45f-bb28-4afa-bb8a-c69a627dfa68",
@@ -45,8 +40,8 @@
   {
     "slug": "central-london-historic-rock-landmarks",
     "title": "Central London historic rock landmarks",
-    "years": "1967 to 1969",
-    "description": "This route explores memorable central London addresses connected to historic musical milestones by The Beatles and Jimi Hendrix between 1967 and 1969. The stops highlight landmark performance halls, residential quarters, and the rooftop site of a legendary farewell concert.",
+    "years": "1963 to 1969",
+    "description": "This route explores memorable central London addresses connected to historic musical milestones by The Beatles and Jimi Hendrix between 1963 and 1969. The stops highlight landmark performance halls, residential quarters, and the rooftop site of a legendary farewell concert.",
     "stops": [
       {
         "id": "e8f9f105-1a26-4128-ab73-53904ded96d6",
@@ -54,37 +49,32 @@
         "transition": "The walk begins at the Royal Albert Hall on Kensington Gore in Knightsbridge, celebrated for the Victorian dome referenced in the final verse of the 1967 Beatles song A Day in the Life."
       },
       {
-        "id": "512db18f-3eb6-40d3-97f5-5a761d363f88",
-        "title": "Brook Street",
-        "transition": "Leaving the concert hall, the journey advances to Brook Street in Mayfair because this eighteenth century street contains the former residences of both Jimi Hendrix and George Frideric Handel."
-      },
-      {
         "id": "3ce107c9-4891-4dbd-9ff0-c4dcbc2ba503",
         "title": "Handel Hendrix House",
-        "transition": "Continuing along the same street, the walk arrives at 25 Brook Street because Handel Hendrix House preserves the restored rooms and record collection belonging to Jimi Hendrix."
+        "transition": "Leaving the concert hall, the walk crosses Hyde Park to Mayfair, where Handel Hendrix House at 25 Brook Street preserves the restored rooms and record collection belonging to Jimi Hendrix."
       },
       {
         "id": "0e8bb0c9-204f-4d1c-b4f6-5f7386d99314",
         "title": "London Palladium",
-        "transition": "Moving past the Brook Street residences, the tour heads to Argyll Street in Soho to visit the London Palladium because its televised variety show broadcast generated overwhelming national hysteria around The Beatles."
+        "transition": "Moving past the Brook Street residences, the tour heads to Argyll Street in Soho to visit the London Palladium because its televised variety show in October 1963 generated overwhelming national hysteria around The Beatles."
       },
       {
         "id": "f2648b5d-700e-43cc-bfa1-ee80fff6ec19",
         "title": "Apple Corps Rooftop Concert Site",
-        "transition": "Departing the historic Soho theatre, the walk concludes at 3 Savile Row in St. James because the Apple Corps rooftop hosted the final public performance of The Beatles with Billy Preston in 1969."
+        "transition": "Departing the historic Soho theatre, the walk concludes at 3 Savile Row in Mayfair because the Apple Corps rooftop hosted the final public performance of The Beatles with Billy Preston in 1969."
       }
     ]
   },
   {
     "slug": "south-liverpool-beatles-heritage-sites",
     "title": "South Liverpool Beatles heritage sites",
-    "years": "1967",
+    "years": "1946 to 1967",
     "description": "This walk visits the South Liverpool locations that shaped the upbringing and early artistic partnership of John Lennon and Paul McCartney. The featured places include beloved childhood grounds and the neighborhood spots that inspired classic 1967 Beatles songs.",
     "stops": [
       {
         "id": "d7360662-550f-42b1-806a-6649b45e4ba3",
         "title": "Penny Lane",
-        "transition": "The tour opens at Penny Lane in Mossley Hill, where John Lennon and Paul McCartney met at the bus terminus as teenagers and later gathered inspiration for their 1967 song."
+        "transition": "The tour opens at Penny Lane in Mossley Hill, where John Lennon and Paul McCartney caught buses at the terminus as teenagers and later gathered inspiration for their 1967 song."
       },
       {
         "id": "a36e9ea3-3bb2-45f2-bc1d-fa04b08fc39c",

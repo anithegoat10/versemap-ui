@@ -7,6 +7,7 @@ import {
 } from './routing';
 import { ERA_PRESETS } from './types';
 import type { NormalizedPin, PinCategory } from './types';
+import { readYears } from './years';
 
 export interface MusicCity {
   name: string;
@@ -33,7 +34,12 @@ export interface ExploreFilters {
   city: string;
   artist: string;
   category: string;
+  /** A scene of the Era Time-Machine. */
   era: string;
+  /** Such as "1960s". */
+  decade: string;
+  /** Such as "1964-1972", when no decade is picked. */
+  years: string;
   query: string;
 }
 
@@ -231,11 +237,14 @@ export function filterPins(
   const storyHits = new Map(words.map((word) => [word, new Set(inStories[word])]));
   const era = ERA_PRESETS.find((preset) => preset.id === filters.era || preset.slug === filters.era);
 
+  const years = readYears(filters);
+
   return pins.filter((pin) => {
     if (isKnownCity && !same(pin.city, filters.city)) return false;
     if (filters.artist && !same(pin.artist, filters.artist)) return false;
     if (filters.category && pin.category !== filters.category) return false;
     if (era && !matchesEra(pin, era.id)) return false;
+    if (years && !(pin.releaseYear && years[0] <= pin.releaseYear && pin.releaseYear <= years[1])) return false;
     if (words.length === 0) return true;
     const text = [
       pin.title, pin.artist, pin.songOrAlbum, pin.releaseYear, pin.rawQuery,

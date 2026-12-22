@@ -4,13 +4,13 @@ import { createStore } from './store';
 import type { NormalizedPin } from './types';
 
 interface AudioState {
-  pinId: string | null;
+  pin: NormalizedPin | null;
   status: 'idle' | 'loading' | 'playing' | 'paused';
   time: number;
   duration: number;
 }
 
-const IDLE: AudioState = { pinId: null, status: 'idle', time: 0, duration: 30 };
+const IDLE: AudioState = { pin: null, status: 'idle', time: 0, duration: 30 };
 export const audioStore = createStore<AudioState>(IDLE);
 
 // One element for the whole app, so two previews can never overlap. Reusing it also
@@ -43,25 +43,32 @@ export function stopAudio() {
   player?.pause();
 }
 
+/** Moves to another second of the preview. */
+export function seekAudio(seconds: number) {
+  if (!player || !Number.isFinite(player.duration)) return;
+  player.currentTime = seconds;
+  update({ time: seconds });
+}
+
 export async function toggleAudio(pin: NormalizedPin) {
   const audio = getPlayer();
   const current = audioStore.get();
 
-  if (current.pinId === pin.id && current.status === 'playing') {
+  if (current.pin?.id === pin.id && current.status === 'playing') {
     audio.pause();
     return;
   }
-  if (current.pinId === pin.id && current.status === 'loading') return;
+  if (current.pin?.id === pin.id && current.status === 'loading') return;
 
-  const isResume = current.pinId === pin.id && current.status === 'paused';
+  const isResume = current.pin?.id === pin.id && current.status === 'paused';
   if (!isResume) {
     audio.pause();
-    audioStore.set({ ...IDLE, pinId: pin.id, status: 'loading' });
+    audioStore.set({ ...IDLE, pin, status: 'loading' });
 
     let url = pin.audioUrl ?? foundUrls.get(pin.id) ?? null;
     if (!url) {
       const found = await findPinMedia(pin);
-      if (audioStore.get().pinId !== pin.id) return;
+      if (audioStore.get().pin?.id !== pin.id) return;
       if (!found.audio) {
         audioStore.set(IDLE);
         notifyError(
@@ -77,6 +84,7 @@ export async function toggleAudio(pin: NormalizedPin) {
 
     audio.src = url;
     audio.onloadedmetadata = () => {
+      update({ duration: audio.duration });
       if (0 < pin.previewSeekSeconds && pin.previewSeekSeconds < audio.duration - 5) {
         audio.currentTime = pin.previewSeekSeconds;
       }
@@ -85,10 +93,10 @@ export async function toggleAudio(pin: NormalizedPin) {
 
   try {
     await audio.play();
-    if (audioStore.get().pinId === pin.id) update({ status: 'playing' });
+    if (audioStore.get().pin?.id === pin.id) update({ status: 'playing' });
   } catch (error) {
     // Pressing another preview, or leaving the page, aborts this one. That is not a failure.
-    if (audioStore.get().pinId !== pin.id || (error as DOMException).name === 'AbortError') return;
+    if (audioStore.get().pin?.id !== pin.id || (error as DOMException).name === 'AbortError') return;
     if ((error as DOMException).name === 'NotAllowedError') {
       update({ status: 'paused' });
       notifyError('Your browser held the sound back. Press play once more.');

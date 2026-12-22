@@ -1,8 +1,8 @@
-import type { NormalizedPin } from '../lib/types';
+import type { NormalizedPin, PinDetails } from '../lib/types';
 import PinPicture from './PinPicture';
-import PlayButton, { PlayProgress } from './PlayButton';
+import PlayButton, { Scrubber } from './PlayButton';
 
-export default function AudioBar({ pin }: { pin: NormalizedPin }) {
+export default function AudioBar({ pin }: { pin: NormalizedPin & Partial<PinDetails> }) {
   const song = pin.songOrAlbum || pin.name;
   const search = encodeURIComponent(`${pin.artist} ${song}`);
   return (
@@ -18,9 +18,11 @@ export default function AudioBar({ pin }: { pin: NormalizedPin }) {
         />
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg leading-6 font-semibold">{song}</p>
-          <p className="mb-2 truncate text-muted">{pin.artist}</p>
-          <PlayProgress pinId={pin.id} />
+          <p className="truncate text-muted">{pin.artist}</p>
         </div>
+      </div>
+      <div className="mt-3 px-1">
+        <Scrubber pin={pin} />
       </div>
       {pin.lyricExcerpt && (
         <blockquote className="mt-5 px-2 font-serif text-[21px] leading-[1.4]">{pin.lyricExcerpt}</blockquote>

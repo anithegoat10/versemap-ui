@@ -21,7 +21,7 @@ const HERO_ACTION = 'btn-line min-h-14 whitespace-nowrap xl:min-h-20 xl:rounded-
 /** Drawn on the server from cached pins, then kept current by Realtime. */
 export default function HomeView({ initial }: { initial: HomeData }) {
   const pins = pinStore.use((state) => state.pins);
-  const home = useMemo(() => (pins.length === 0 ? initial : buildHome(pins)), [pins, initial]);
+  const home = useMemo(() => (pins.length === 0 ? initial : buildHome(pins, initial.featured)), [pins, initial]);
 
   return (
     <>
@@ -94,7 +94,7 @@ export default function HomeView({ initial }: { initial: HomeData }) {
               </Link>
             </div>
             <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
-              {home.trails.slice(0, 3).map((trail, index) => (
+              {home.trails.map((trail, index) => (
                 <TrailCard key={trail.slug} trail={trail} isWide={index === 0} />
               ))}
               <PersonalTrail artists={home.artists} />

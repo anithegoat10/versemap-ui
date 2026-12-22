@@ -1,6 +1,6 @@
 'use client';
 
-import { audioStore, toggleAudio } from '../lib/audio';
+import { audioStore, seekAudio, toggleAudio } from '../lib/audio';
 import type { NormalizedPin } from '../lib/types';
 import { PauseIcon, PlayIcon } from './icons';
 
@@ -11,7 +11,7 @@ interface PlayButtonProps {
 }
 
 export default function PlayButton({ pin, size = 'small', isLight = false }: PlayButtonProps) {
-  const status = audioStore.use((state) => (state.pinId === pin.id ? state.status : 'idle'));
+  const status = audioStore.use((state) => (state.pin?.id === pin.id ? state.status : 'idle'));
   const song = pin.songOrAlbum || pin.name;
   const isPlaying = status === 'playing';
 
@@ -36,21 +36,30 @@ export default function PlayButton({ pin, size = 'small', isLight = false }: Pla
   );
 }
 
-/** How far the preview has played. */
-export function PlayProgress({ pinId }: { pinId: string }) {
-  const time = audioStore.use((state) => (state.pinId === pinId ? Math.floor(state.time) : 0));
-  const duration = audioStore.use((state) => (state.pinId === pinId ? Math.round(state.duration) : 30));
+/** How far the preview has played. Drag it, or use the arrow keys, to move. */
+export function Scrubber({ pin }: { pin: NormalizedPin }) {
+  const time = audioStore.use((state) => (state.pin?.id === pin.id ? state.time : 0));
+  const duration = audioStore.use((state) => (state.pin?.id === pin.id ? state.duration : 30));
+  const canSeek = audioStore.use(
+    (state) => state.pin?.id === pin.id && (state.status === 'playing' || state.status === 'paused')
+  );
+  const clock = `0:${String(Math.floor(time)).padStart(2, '0')} of 0:${String(Math.round(duration)).padStart(2, '0')}`;
   return (
     <div className="flex items-center gap-3 text-[14px] leading-5 text-muted tabular-nums">
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
-        <div
-          className="h-full rounded-full bg-plaque transition-[width] duration-300"
-          style={{ width: `${Math.min(100, (time / duration) * 100)}%` }}
-        />
-      </div>
-      <span>
-        0:{String(time).padStart(2, '0')} of 0:{String(duration).padStart(2, '0')}
-      </span>
+      <input
+        type="range"
+        aria-label={`Position in ${pin.songOrAlbum || pin.name}`}
+        aria-valuetext={clock}
+        min={0}
+        max={duration}
+        step={0.1}
+        value={Math.min(time, duration)}
+        disabled={!canSeek}
+        onChange={(event) => seekAudio(Number(event.target.value))}
+        className="scrubber min-w-0 flex-1"
+        style={{ '--played': `${(Math.min(time, duration) / duration) * 100}%` } as React.CSSProperties}
+      />
+      <span className="flex-none">{clock}</span>
     </div>
   );
 }

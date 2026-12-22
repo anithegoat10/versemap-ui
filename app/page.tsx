@@ -1,7 +1,8 @@
 import HomeView from '../components/HomeView';
-import { getPins } from '../lib/cachedPins';
-import { buildHome } from '../lib/discover';
+import { getPins, getStoryIds } from '../lib/cachedPins';
+import { buildHome, pickFeatured } from '../lib/discover';
 
 export default async function HomePage() {
-  return <HomeView initial={buildHome(await getPins())} />;
+  const [pins, storyIds] = await Promise.all([getPins(), getStoryIds()]);
+  return <HomeView initial={buildHome(pins, pickFeatured(pins, storyIds))} />;
 }

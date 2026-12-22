@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, connection } from 'next/server';
 import { cookies } from 'next/headers';
 
 interface SpotifyImageObject {
@@ -124,6 +124,8 @@ async function fetchTopArtistsForRange(
 }
 
 export async function GET() {
+  // Outside the try, so that the build does not catch and log Next.js skipping this route.
+  await connection();
   try {
     const cookieStore = await cookies();
     const tokenCookie = cookieStore.get('spotify_access_token');

@@ -27,7 +27,14 @@ export default function PinCard({ pin, sizes, isActive = false, isPriority, note
       <div
         className={`relative aspect-[4/3] rounded-[20px] ${isActive ? 'outline-[3px] outline-offset-[3px] outline-plaque outline-solid' : ''}`}
       >
-        <PinPicture pin={pin} sizes={sizes} isPriority={isPriority} className="size-full rounded-[20px]" />
+        <div className="size-full overflow-hidden rounded-[20px]">
+          <PinPicture
+            pin={pin}
+            sizes={sizes}
+            isPriority={isPriority}
+            className="size-full transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+          />
+        </div>
         <div className="absolute inset-x-3 top-3 flex justify-end">
           <SaveButton pin={pin} />
         </div>

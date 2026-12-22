@@ -9,7 +9,7 @@ import PinPicture from '../../../components/PinPicture';
 import PlayButton from '../../../components/PlayButton';
 import TrailCard from '../../../components/TrailCard';
 import { getPins } from '../../../lib/cachedPins';
-import { toSlug } from '../../../lib/discover';
+import { artistHref } from '../../../lib/discover';
 import { buildCityGuide, countPlaces, listCitySlugs, listNames } from '../../../lib/editorial-hubs';
 import type { PinGroup } from '../../../lib/editorial-hubs';
 import { describeSong } from '../../../lib/pinData';
@@ -162,7 +162,7 @@ async function City({ params }: Pick<Props, 'params'>) {
             {artists.map((artist) => (
               <li key={artist.name}>
                 <Link
-                  href={`/artist/${toSlug(artist.name)}`}
+                  href={artistHref(artist.name)}
                   className="flex min-h-11 items-center gap-2 rounded-full bg-mist px-5 font-medium hover:text-plaque"
                 >
                   {artist.name} <span className="font-normal text-muted">{artist.pins.length}</span>

@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
-import { buildHome } from '../lib/discover';
+import { buildHome, cityHref } from '../lib/discover';
 import type { HomeData } from '../lib/discover';
 import { pinStore } from '../lib/pinStore';
 import { spotifyStore } from '../lib/spotify';
@@ -139,10 +139,6 @@ function PersonalTrail({ artists }: { artists: string[] }) {
       </div>
     </div>
   );
-}
-
-function cityHref(city: string) {
-  return `/explore?city=${encodeURIComponent(city)}`;
 }
 
 export function countPlaces(count: number) {

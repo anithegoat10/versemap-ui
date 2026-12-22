@@ -103,7 +103,7 @@ function normalizeMatchText(raw: string): string {
     .trim();
 }
 
-function artistsLooselyMatch(a: string, b: string): boolean {
+export function artistsLooselyMatch(a: string, b: string): boolean {
   const normA = normalizeMatchText(a);
   const normB = normalizeMatchText(b);
   if (!normA || !normB) return false;
@@ -146,14 +146,14 @@ export function estimateLegTravelMinutes(distanceKm: number, travelMode: TravelM
 export function formatDurationMinutes(totalMinutes: number): string {
   const rounded = Math.max(0, Math.round(totalMinutes));
   if (rounded < 60) {
-    return `${rounded}m`;
+    return `${rounded} min`;
   }
   const hours = Math.floor(rounded / 60);
   const mins = rounded % 60;
   if (mins === 0) {
-    return `${hours}h`;
+    return `${hours} h`;
   }
-  return `${hours}h ${mins}m`;
+  return `${hours} h ${mins} min`;
 }
 
 function getPinSceneBucket(pin: NormalizedPin): string[] {
@@ -198,7 +198,7 @@ export function buildTasteProfileForPins(
     const idKey = String(pin.id);
     let bestScore = 0;
     let bestTag: RouteMatchTag = 'RECOMMENDED';
-    let bestLabel = '✨ Recommended For You';
+    let bestLabel = 'Fits your taste';
 
     // 1. Exact Song Match in selected Spotify playlist
     for (let t = 0; t < playlistTracks.length; t = t + 1) {
@@ -209,7 +209,7 @@ export function buildTasteProfileForPins(
       ) {
         bestScore = 100;
         bestTag = 'PLAYLIST_TRACK';
-        bestLabel = '🎵 Playlist Track Match';
+        bestLabel = 'In your playlist';
         break;
       }
     }
@@ -223,7 +223,7 @@ export function buildTasteProfileForPins(
           if (55 + bonus > bestScore) {
             bestScore = 55 + bonus;
             bestTag = 'ARTIST_MATCH';
-            bestLabel = '🎧 Artist You Love';
+            bestLabel = 'Artist you love';
           }
           break;
         }
@@ -239,7 +239,7 @@ export function buildTasteProfileForPins(
           if (candidateScore > bestScore) {
             bestScore = candidateScore;
             bestTag = 'ARTIST_MATCH';
-            bestLabel = '🎧 Artist You Love';
+            bestLabel = 'Artist you love';
           }
           break;
         }
@@ -254,7 +254,7 @@ export function buildTasteProfileForPins(
     ) {
       bestScore = 45;
       bestTag = 'ARTIST_MATCH';
-      bestLabel = '🎧 Selected Artist';
+      bestLabel = 'Artist you picked';
     }
 
     if (0 < bestScore) {
@@ -299,7 +299,7 @@ export function buildTasteProfileForPins(
     scoresByPinId[idKey] = {
       score: sharesScene ? 24 : 10,
       tag: 'RECOMMENDED',
-      label: sharesScene ? '✨ Recommended For You' : '✨ Nearby Landmark',
+      label: sharesScene ? 'Fits your taste' : 'Nearby landmark',
     };
 
     if (sharesScene || Object.keys(seedPinIds).length === 0) {
@@ -470,7 +470,7 @@ export function generateSmartItinerary(params: {
       const startMeta = scoresByPinId[idStr] || {
         score: 10,
         tag: 'RECOMMENDED' as RouteMatchTag,
-        label: '✨ Starting Landmark',
+        label: 'Starting point',
       };
       const canFitStart = timeBudget === 0 || STOP_DWELL_MINUTES <= timeBudget;
       if (canFitStart) {
@@ -524,7 +524,7 @@ export function generateSmartItinerary(params: {
       const meta = scoresByPinId[idStr] || {
         score: 10,
         tag: 'RECOMMENDED' as RouteMatchTag,
-        label: '✨ Nearby Landmark',
+        label: 'Nearby landmark',
       };
 
       if (
@@ -636,7 +636,7 @@ export function requestBrowserGps(): Promise<{
           maximumAge: 60000,
         }
       );
-    } catch (e: any) {
+    } catch {
       resolve({
         ok: false,
         lat: 0,

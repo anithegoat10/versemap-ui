@@ -1,30 +1,68 @@
+export type PinCategory =
+  | 'LYRIC_MENTION'
+  | 'ALBUM_COVER'
+  | 'RECORDING_STUDIO'
+  | 'HISTORIC_VENUE'
+  | 'TRIBUTE_MURAL'
+  | 'PLAQUE_TRIBUTE';
+
+export interface PhotoCredit {
+  text: string;
+  url: string | null;
+}
+
 export interface NormalizedPin {
-  id: string | number;
+  id: string;
+  /** As stored. Used for matching and duplicate checks. */
   title: string;
+  /** The title without a trailing ("Song name"), for display. */
+  name: string;
   artist: string;
-  category: string;
+  category: PinCategory;
   lat: number;
   lng: number;
-  displayLat?: number;
-  displayLng?: number;
   placeId: string;
-  siteStatus: string;
-  businessStatus: string;
-  lyricOrContext: string;
+  /** Null when the pin has no written story. */
+  story: string | null;
   songOrAlbum: string;
   releaseYear: number | null;
   sceneTags: string[];
   rawQuery: string;
-  image_url: string | null;
-  audio_preview_url: string | null;
-  exactVerseTimestamp?: string;
-  exactVerseSeconds?: number;
-  previewSeekSeconds?: number;
-  wikiSlug?: string;
+  city: string | null;
+  country: string | null;
+  neighborhood: string | null;
+  streetAddress: string | null;
+  photoUrl: string | null;
+  photoCredit: PhotoCredit | null;
+  coverUrl: string | null;
+  audioUrl: string | null;
+  /** Plain words such as "Open to visit". Never a raw database value. */
+  visitorStatus: string | null;
+  visitorTip: string | null;
+  lyricExcerpt: string | null;
+  /** True when the coordinates mark a district, not the exact spot. */
+  isApproximate: boolean;
+  /** Where the verse starts in the full song, such as "1:05 (Opening verse)". */
+  verseTimestamp: string | null;
+  previewSeekSeconds: number;
+}
+
+/** The columns added by migration 002. Absent from a row until it has been run. */
+export interface PlaceMetadata {
+  city: string | null;
+  country: string | null;
+  neighborhood: string | null;
+  street_address: string | null;
+  place_image_url: string | null;
+  place_image_attribution: string | null;
+  visitor_status: string | null;
+  visitor_tip: string | null;
+  lyric_excerpt: string | null;
+  granularity: string | null;
 }
 
 /** A row of the Supabase `pins` table, limited to the columns the app reads. */
-export interface PinRow {
+export interface PinRow extends Partial<PlaceMetadata> {
   id: string;
   title: string | null;
   artist: string | null;
@@ -53,7 +91,7 @@ export interface PinRow {
 }
 
 /** A row of `pending_pins` after server-side normalization. */
-export interface PendingPin {
+export interface PendingPin extends PlaceMetadata {
   id: number;
   title: string;
   artist: string;
@@ -73,17 +111,18 @@ export interface PendingPin {
   confidence_score: number;
 }
 
+/** What a reviewer may correct before approving. Omitted fields keep the queued value. */
+export interface PendingPinEdits {
+  lat?: number;
+  lng?: number;
+  lyric_quote?: string;
+  visitor_tip?: string;
+}
+
 export interface AdminApiResponse {
   pins?: PendingPin[];
   alreadyLive?: boolean;
   error?: string;
-}
-
-export interface ViewportBounds {
-  north: number;
-  south: number;
-  east: number;
-  west: number;
 }
 
 export interface SpotifyExportTrackPayload {
@@ -98,6 +137,11 @@ export interface SpotifyExportApiResponse {
   matchedCount?: number;
   totalRequested?: number;
   error?: string;
+  needsReconnect?: boolean;
+}
+
+export interface SpotifySessionResponse {
+  authenticated?: boolean;
 }
 
 export interface SpotifyTopArtistItem {
@@ -165,44 +209,38 @@ export interface SmartRouteSummary {
   sourceLabel: string;
 }
 
-export interface CityHubPreset {
+export interface EraPreset {
   id: string;
+  slug: string;
   label: string;
-  lat: number;
-  lng: number;
+  years: string;
+  description: string;
+  center: { lat: number; lng: number };
 }
 
-export interface TimeBudgetPreset {
-  minutes: number;
-  shortLabel: string;
-  fullLabel: string;
-}
-
-export const TOUR_STORAGE_KEY = 'versemap_tour_bus_ids';
-
-export const ERA_PRESETS = [
-  {
-    id: 'ALL',
-    label: 'All Eras (Global View)',
-    description: 'All geocoded music history pins',
-    center: { lat: 40.0, lng: -30.0, zoom: 2.2 },
-  },
+export const ERA_PRESETS: EraPreset[] = [
   {
     id: 'GREENWICH_VILLAGE',
-    label: 'Greenwich Village Folk (1960–1966)',
-    description: 'Bob Dylan & the NYC Folk Revival',
-    center: { lat: 40.7308, lng: -74.0027, zoom: 13.5 },
+    slug: 'greenwich-village-folk',
+    label: 'Greenwich Village folk',
+    years: '1960 to 1966',
+    description: 'Bob Dylan and the New York folk revival, from basket-house stages to the album-cover streets.',
+    center: { lat: 40.7308, lng: -74.0027 },
   },
   {
     id: 'LAUREL_CANYON',
-    label: 'Laurel Canyon & Sunset Strip (1967–1975)',
-    description: 'The Eagles & Southern California Rock',
-    center: { lat: 34.085, lng: -118.39, zoom: 10.5 },
+    slug: 'laurel-canyon',
+    label: 'Laurel Canyon and Sunset Strip',
+    years: '1967 to 1975',
+    description: 'The Eagles and Southern California rock, from West Hollywood stages to the hills above them.',
+    center: { lat: 34.085, lng: -118.39 },
   },
   {
     id: 'SWINGING_LONDON',
-    label: 'Swinging & Psychedelic London (1965–1977)',
-    description: 'The Beatles, Pink Floyd & Led Zeppelin',
-    center: { lat: 51.52, lng: -0.15, zoom: 11.2 },
+    slug: 'swinging-london',
+    label: 'Swinging and psychedelic London',
+    years: '1965 to 1977',
+    description: 'The Beatles, Pink Floyd and Led Zeppelin, in the studios and halls where they worked.',
+    center: { lat: 51.52, lng: -0.15 },
   },
 ];

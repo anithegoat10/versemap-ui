@@ -11,25 +11,41 @@ AGENTS.md (imported above) is managed by `next dev`; project rules go in this fi
 - `npm run dev`, then open http://127.0.0.1:3000
 - `npx tsc --noEmit`: must pass before you call work done
 - `npx eslint <changed files>`: add no new errors; older files already have some
+- `node lib/pins.check.mjs`: run after changing `lib/pinData.ts`, `lib/discover.ts` or `lib/mapLayout.ts`
 - `npm run build`: run before merging to `main`. There is no test suite.
 
 ## Map
 
-- `app/page.tsx`: state and wiring. Supabase fetch, Realtime, tour restore, filters, selected pin, tour stops, camera moves
-- `components/TourBusTray.tsx`: Era Time-Machine, Smart Builder, itinerary, exports. Owns the Spotify and builder state, so keep it mounted when collapsed. About 1,700 lines: grep for a symbol and read that range
-- `components/PinDrawer.tsx`: landmark details and the 30s audio player. Keep it mounted with no pin selected so closing it stops the audio
-- `components/MapCanvas.tsx`: map, clusters, spiderfying, route line, markers
-- `components/TopBar.tsx`: search/fly bar, artist and category filters
-- `lib/pinData.ts`: row normalization, duplicate check, iTunes lookup for missing artwork or audio. Pins, lore and verse timings live in the Supabase `pins` table, not in code
+Pages are server components that read cached pins (`lib/cachedPins.ts`, refreshed every minute) and hand them to a client view:
+
+- `app/page.tsx` + `components/HomeView.tsx`: homepage, featured landmark, search, city, trail and place shelves
+- `app/explore/page.tsx` + `components/ExploreView.tsx`: card list beside the map. Filters live in the URL (`city`, `artist`, `category`, `era`, `q`)
+- `app/place/[id]/page.tsx`: place page. `components/PlaceBand.tsx` is the photo and cover pairing, `AudioBar.tsx` the preview
+- `app/trails/page.tsx`, `app/trails/[slug]/page.tsx`: trails made from the data by `lib/discover.ts`, and `components/TrailBuilder.tsx` (Smart Builder, Spotify taste)
+- `app/my-trip/page.tsx` + `components/TripView.tsx`: saved stops, kept in `localStorage`
+- `components/Itinerary.tsx`: stop list, story mode, Spotify export and Google Maps links, shared by trails, the builder and My Trip
+- `components/PinMap.tsx`: map, clusters, spiderfying, route line. Load it through `LazyMap.tsx`
+- `components/PinPicture.tsx`: every landmark picture. Falls back from photo to cover to a blue plaque, so no missing field leaves an empty box
+- `components/AppEffects.tsx`: mounted once in the layout. Loads pins, Realtime, the saved trip and the Spotify session
+
+Shared state and data:
+
+- `lib/store.ts`: small store used by `pinStore`, `trip`, `audio`, `spotify` and `notice`. `lib/audio.ts` owns the only audio element
+- `lib/pins.ts`: reads `pins` from Supabase. `lib/pinData.ts`: row normalization, duplicate rules, photo credits, iTunes lookup for missing artwork or audio. Lore and verse timings live in the Supabase `pins` table, not in code
+- `lib/mapLayout.ts`: keeps numbered map markers from covering each other
 - `lib/routing.ts`: distance, taste scoring, itinerary engine, GPS request, Google Maps URLs
 - `lib/types.ts`: shared interfaces and constants
 - `app/api/spotify/*/route.ts`: `login`, `callback`, `profile-taste`, `playlist-tracks`, `export-playlist`
-- `app/admin-triage/page.tsx`: login screen and review queue that moves `pending_pins` rows to `pins`
+- `app/admin-triage/page.tsx` + `components/AdminQueue.tsx`: login screen and review queue that moves `pending_pins` rows to `pins`
 - `app/api/admin/**`: `session` (login, logout), `pending-pins` (list), `pending-pins/[id]` (POST approves, DELETE rejects)
 - `lib/adminAuth.ts`: signed session cookie and `requireAdmin()`
 - `lib/supabaseAdmin.ts`: service role client, server only
 - `utils/supabase.js`: the browser client. It can only read `pins`
 - `supabase/migrations/`: SQL that Anirudh runs by hand in the Supabase SQL Editor
+
+## Design
+
+Read `DESIGN.md` before any UI change and keep to its colours, type and component rules.
 
 ## Non-negotiable rules
 
@@ -61,9 +77,10 @@ AGENTS.md (imported above) is managed by `next dev`; project rules go in this fi
 Never drop one of these silently. After refactoring code behind one, check that it still works; if one must go, ask first.
 
 - Realtime pins: Supabase `INSERT` subscription on `pins`
-- iTunes hydration of pins missing artwork or audio (`hydratePinMedia`)
-- Clustering (`CLUSTER_MAX_ZOOM`) and spiderfying (`spiderfiedPins`)
+- iTunes hydration of pins missing artwork or audio (`findPinMedia`)
+- Clustering (`CLUSTER_MAX_ZOOM`) and spiderfying (`spreadPins`)
 - 30s audio preview
+- My Trip bookmarks in `localStorage`
 - Era Time-Machine (`ERA_PRESETS`)
 - Google Maps export
 - Spotify sync both ways: taste/playlists to map, and tour to playlist

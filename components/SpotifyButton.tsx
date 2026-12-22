@@ -16,3 +16,14 @@ export default function SpotifyButton({ className = '' }: { className?: string }
     </button>
   );
 }
+
+/** The same trail builder without Spotify, which only lets a few invited accounts connect. */
+export function PickArtistsLink({ className = '' }: { className?: string }) {
+  const isReady = spotifyStore.use((state) => state.isConnected && !state.needsReconnect);
+  if (isReady) return null;
+  return (
+    <Link href="/trails#build" className={`btn ${className}`}>
+      Pick your favorite artists
+    </Link>
+  );
+}

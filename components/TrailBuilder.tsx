@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { listCities } from '../lib/discover';
+import { listCities, orderStops } from '../lib/discover';
 import { pinStore } from '../lib/pinStore';
 import {
   STOP_DWELL_MINUTES,
@@ -61,6 +61,11 @@ const BUDGETS = [
   { minutes: 0, label: 'No limit' },
 ];
 
+/** The rest wait behind a button. */
+const ARTISTS_SHOWN = 12;
+
+const CHIP =
+  'flex min-h-12 cursor-pointer items-center rounded-full border border-line px-5 font-medium has-checked:border-plaque has-checked:bg-plaque has-checked:font-semibold has-checked:text-white has-focus-visible:outline-[3px] has-focus-visible:outline-offset-3 has-focus-visible:outline-plaque has-focus-visible:outline-solid';
 const FIELD = 'select h-14 w-full truncate rounded-full border-line text-ink';
 
 export default function TrailBuilder() {
@@ -68,6 +73,8 @@ export default function TrailBuilder() {
   const spotify = spotifyStore.use((state) => state);
   const built = builtStore.use((trail) => trail);
   const [pickedTaste, setTaste] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [showsAllArtists, setShowsAllArtists] = useState(false);
   const [start, setStart] = useState('auto');
   const [budget, setBudget] = useState(180);
   const [mode, setMode] = useState<TravelMode>('WALKING');
@@ -75,9 +82,13 @@ export default function TrailBuilder() {
   const [error, setError] = useState<string | null>(null);
 
   const isConnected = spotify.isConnected && !spotify.needsReconnect;
-  const taste = pickedTaste ?? (0 < spotify.topArtists.length ? 'top' : 'all');
+  const taste = pickedTaste ?? (0 < spotify.topArtists.length ? 'top' : 'artists');
   const cities = useMemo(() => listCities(pins), [pins]);
-  const artists = useMemo(() => [...new Set(pins.map((pin) => pin.artist))].sort(), [pins]);
+  const artists = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const pin of pins) counts.set(pin.artist, (counts.get(pin.artist) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([artist]) => artist);
+  }, [pins]);
   const byName = useMemo(() => [...pins].sort((a, b) => a.name.localeCompare(b.name)), [pins]);
 
   useEffect(restoreBuilt, []);
@@ -86,7 +97,8 @@ export default function TrailBuilder() {
     setError(null);
     setProgress('Reading the map');
     try {
-      const [kind, value] = [taste.split(':')[0], taste.slice(taste.indexOf(':') + 1)];
+      const value = taste.slice(taste.indexOf(':') + 1);
+      const kind = taste === 'artists' && picked.length === 0 ? 'all' : taste.split(':')[0];
       const playlist = kind === 'playlist' ? spotify.playlists.find((item) => item.id === value) : undefined;
       let tracks: SpotifyPlaylistTracksResponse = {};
       if (kind === 'playlist') {
@@ -97,14 +109,14 @@ export default function TrailBuilder() {
           return;
         }
       }
-      const topArtists =
-        kind === 'playlist' || kind === 'top' ? spotify.topArtists.map((artist) => artist.name) : [];
+      const favorites =
+        kind === 'artists' ? picked : kind === 'all' ? [] : spotify.topArtists.map((artist) => artist.name);
       const profile = buildTasteProfileForPins(
         pins,
         tracks.tracks ?? [],
         tracks.artistFrequency ?? [],
-        topArtists,
-        kind === 'artist' ? value : 'ALL'
+        favorites,
+        'ALL'
       );
 
       const from = await findStart(profile.scoresByPinId);
@@ -112,7 +124,7 @@ export default function TrailBuilder() {
         setError('There are no landmarks to build a trail from yet.');
         return;
       }
-      const { stops, metaById } = generateSmartItinerary({
+      const { stops: chosen, metaById } = generateSmartItinerary({
         allPins: pins,
         startLat: from.lat,
         startLng: from.lng,
@@ -125,6 +137,8 @@ export default function TrailBuilder() {
         sourceLabel: '',
         noticeMessage: from.notice,
       });
+      // The stops are chosen best match first, which zigzags. This puts them in walking order.
+      const stops = orderStops(chosen, from.isFixed ? from : undefined);
       if (stops.length === 0) {
         setError(
           `Nothing fits into ${formatDurationMinutes(budget)} from ${from.label} ${mode === 'WALKING' ? 'on foot' : 'by car'}. Allow more time, or switch to ${mode === 'WALKING' ? 'driving' : 'another start'}.`
@@ -137,12 +151,12 @@ export default function TrailBuilder() {
             ? `A trail from ${playlist?.name ?? 'your playlist'}`
             : kind === 'top'
               ? 'A trail from your top artists'
-              : kind === 'artist'
-                ? `A trail for ${value}`
+              : kind === 'artists'
+                ? `A trail for ${new Intl.ListFormat('en').format(picked)}`
                 : stops.every((stop) => stop.city && stop.city === stops[0].city)
                   ? `A trail in ${stops[0].city}`
                   : 'A trail across the map',
-        startLabel: from.label,
+        startLabel: start === 'auto' ? stops[0].name : from.label,
         notice: from.notice,
         mode,
         stopIds: stops.map((stop) => stop.id),
@@ -167,22 +181,22 @@ export default function TrailBuilder() {
   async function findStart(scores: Scores) {
     const bestHub = (notice: string | null) => {
       const hub = findBestHubForTaste(pins, scores, mode, budget);
-      return hub && { ...hub, notice };
+      return hub && { ...hub, notice, isFixed: false };
     };
     if (start.startsWith('city:')) {
       const city = cities.find((item) => item.name === start.slice(5));
-      if (city) return { lat: city.lat, lng: city.lng, label: city.name, anchorPinId: null, notice: null };
+      if (city) return { lat: city.lat, lng: city.lng, label: city.name, anchorPinId: null, notice: null, isFixed: false };
     }
     if (start.startsWith('pin:')) {
       const pin = pins.find((item) => item.id === start.slice(4));
-      if (pin) return { lat: pin.lat, lng: pin.lng, label: pin.name, anchorPinId: pin.id, notice: null };
+      if (pin) return { lat: pin.lat, lng: pin.lng, label: pin.name, anchorPinId: pin.id, notice: null, isFixed: true };
     }
     if (start !== 'gps') return bestHub(null);
 
     setProgress('Finding where you are');
     const gps = await requestBrowserGps();
     if (!gps.ok) {
-      return bestHub(`We could not read your location (${gps.errorMessage}). The trail starts at the best match instead.`);
+      return bestHub(`We could not read your location (${gps.errorMessage}). The trail is built around the best match instead.`);
     }
     const isInReach = (pin: NormalizedPin) =>
       budget === 0 ||
@@ -190,10 +204,10 @@ export default function TrailBuilder() {
         budget;
     if (!pins.some(isInReach)) {
       return bestHub(
-        `Nothing on the map is within ${formatDurationMinutes(budget)} of you, so the trail starts at the best match instead.`
+        `Nothing on the map is within ${formatDurationMinutes(budget)} of you, so the trail is built around the best match instead.`
       );
     }
-    return { lat: gps.lat, lng: gps.lng, label: 'your location', anchorPinId: null, notice: null };
+    return { lat: gps.lat, lng: gps.lng, label: 'your location', anchorPinId: null, notice: null, isFixed: true };
   }
 
   const builtStops = built
@@ -220,6 +234,7 @@ export default function TrailBuilder() {
               Music
             </label>
             <select id="trail-taste" value={taste} onChange={(event) => setTaste(event.target.value)} className={FIELD}>
+              <option value="artists">My favorite artists</option>
               <option value="all">Everything on the map</option>
               {0 < spotify.topArtists.length && <option value="top">My top Spotify artists</option>}
               {0 < spotify.playlists.length && (
@@ -231,13 +246,6 @@ export default function TrailBuilder() {
                   ))}
                 </optgroup>
               )}
-              <optgroup label="One artist">
-                {artists.map((artist) => (
-                  <option key={artist} value={`artist:${artist}`}>
-                    {artist}
-                  </option>
-                ))}
-              </optgroup>
             </select>
             {spotify.isLoading ? (
               <p role="status" className="mt-3 text-muted">
@@ -282,6 +290,39 @@ export default function TrailBuilder() {
               </optgroup>
             </select>
           </div>
+
+          {taste === 'artists' && 0 < artists.length && (
+            <fieldset className="lg:col-span-2">
+              <legend className="font-semibold">Pick your favorite artists</legend>
+              <p className="mt-1 mb-3 text-muted">As many as you like. Pick none to use everything on the map.</p>
+              <div className="flex flex-wrap gap-2.5">
+                {artists
+                  .filter((artist, index) => showsAllArtists || index < ARTISTS_SHOWN || picked.includes(artist))
+                  .map((artist) => (
+                    <label key={artist} className={CHIP}>
+                      <input
+                        type="checkbox"
+                        checked={picked.includes(artist)}
+                        onChange={(event) =>
+                          setPicked(event.target.checked ? [...picked, artist] : picked.filter((name) => name !== artist))
+                        }
+                        className="sr-only"
+                      />
+                      {artist}
+                    </label>
+                  ))}
+                {!showsAllArtists && ARTISTS_SHOWN < artists.length && (
+                  <button
+                    type="button"
+                    onClick={() => setShowsAllArtists(true)}
+                    className="min-h-12 px-2 font-semibold text-plaque underline underline-offset-4"
+                  >
+                    Show all {artists.length} artists
+                  </button>
+                )}
+              </div>
+            </fieldset>
+          )}
 
           <Choice
             legend="Time"
@@ -382,7 +423,7 @@ function Choice<Value extends string | number>({ legend, name, options, value, o
         {options.map(([option, label]) => (
           <label
             key={option}
-            className="flex min-h-12 cursor-pointer items-center rounded-full border border-line px-5 font-medium has-checked:border-plaque has-checked:bg-plaque has-checked:font-semibold has-checked:text-white has-focus-visible:outline-[3px] has-focus-visible:outline-offset-3 has-focus-visible:outline-plaque has-focus-visible:outline-solid"
+            className={CHIP}
           >
             <input
               type="radio"

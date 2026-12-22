@@ -36,6 +36,10 @@ const LOGIN_ERRORS: Record<string, string> = {
   token_exchange_failed: 'Spotify did not accept the sign-in. Try connecting again.',
 };
 
+/** Spotify answers 403 to accounts that are not on the app's short list of allowed users. */
+const TURNED_AWAY =
+  'Spotify did not let this account in (HTTP 403). Only a few invited accounts can connect for now. Pick your favorite artists instead.';
+
 function update(change: Partial<SpotifyState>) {
   spotifyStore.set({ ...spotifyStore.get(), ...change });
 }
@@ -90,7 +94,9 @@ export async function loadTaste() {
     const response = await fetch('/api/spotify/profile-taste', { cache: 'no-store' });
     const data: SpotifyProfileTasteResponse = await response.json();
     if (response.status === 401 || response.status === 403 || data.needsReconnect) {
-      expireSession(data.error);
+      const isTurnedAway = response.status === 403 && !/scope/i.test(data.error ?? '');
+      if (isTurnedAway) notifyError(TURNED_AWAY);
+      expireSession(isTurnedAway ? TURNED_AWAY : data.error);
     } else if (!response.ok) {
       update({ isLoading: false, error: data.error ?? `Could not read your Spotify profile (HTTP ${response.status}).` });
     } else {

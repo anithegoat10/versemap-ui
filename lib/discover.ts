@@ -45,14 +45,64 @@ export function photosFirst(pins: NormalizedPin[]): NormalizedPin[] {
   return [...pins.filter((pin) => pin.photoUrl), ...pins.filter((pin) => !pin.photoUrl)];
 }
 
-/** Tries every stop as the start and keeps the shortest walk through all of them. */
-export function orderStops(stops: NormalizedPin[]): NormalizedPin[] {
-  // shortcut: n³, fine to about 100 stops; fix the first stop if trips get longer
+const MAX_EXACT_STOPS = 14;
+
+/**
+ * The order with the least walking, in straight lines, that visits every stop once.
+ * With `from`, the walk to the first stop counts too, so the trail sets off from there.
+ */
+export function orderStops(stops: NormalizedPin[], from?: { lat: number; lng: number }): NormalizedPin[] {
+  if (stops.length < 2) return stops;
+  return stops.length <= MAX_EXACT_STOPS ? orderExactly(stops, from) : orderByNearest(stops, from);
+}
+
+/** Held-Karp: builds the shortest path to each stop through every possible set of earlier stops. */
+function orderExactly(stops: NormalizedPin[], from?: { lat: number; lng: number }): NormalizedPin[] {
+  const n = stops.length;
+  const km = stops.map((a) => stops.map((b) => getHaversineDistanceKm(a.lat, a.lng, b.lat, b.lng)));
+  const shortest = new Float64Array((1 << n) * n).fill(Infinity);
+  const previous = new Int8Array((1 << n) * n).fill(-1);
+  stops.forEach((stop, i) => {
+    shortest[(1 << i) * n + i] = from ? getHaversineDistanceKm(from.lat, from.lng, stop.lat, stop.lng) : 0;
+  });
+  for (let visited = 1; visited < 1 << n; visited++) {
+    for (let last = 0; last < n; last++) {
+      const soFar = shortest[visited * n + last];
+      if (soFar === Infinity) continue;
+      for (let next = 0; next < n; next++) {
+        if (visited & (1 << next)) continue;
+        const cell = (visited | (1 << next)) * n + next;
+        if (soFar + km[last][next] < shortest[cell]) {
+          shortest[cell] = soFar + km[last][next];
+          previous[cell] = last;
+        }
+      }
+    }
+  }
+
+  let visited = (1 << n) - 1;
+  let last = 0;
+  for (let i = 1; i < n; i++) if (shortest[visited * n + i] < shortest[visited * n + last]) last = i;
+  const route: NormalizedPin[] = [];
+  while (last !== -1) {
+    route.unshift(stops[last]);
+    const before = previous[visited * n + last];
+    visited ^= 1 << last;
+    last = before;
+  }
+  // Both directions are equally long, so keep the one that starts nearer the top of the list given.
+  return !from && stops.indexOf(route[n - 1]) < stops.indexOf(route[0]) ? route.reverse() : route;
+}
+
+/** Tries every stop as the start and keeps the shortest nearest-next walk. */
+function orderByNearest(stops: NormalizedPin[], from?: { lat: number; lng: number }): NormalizedPin[] {
+  // shortcut: close to shortest, not always shortest, and n³; only trips saved by hand get past 14 stops
   let best = stops;
   let bestKm = Infinity;
   stops.forEach((start) => {
     const route = optimizeStopsNearestNeighbor([start, ...stops.filter((stop) => stop !== start)]);
-    const km = calculateTotalRouteDistanceKm(route);
+    const approach = from ? getHaversineDistanceKm(from.lat, from.lng, start.lat, start.lng) : 0;
+    const km = approach + calculateTotalRouteDistanceKm(route);
     if (km < bestKm) [best, bestKm] = [route, km];
   });
   return best;

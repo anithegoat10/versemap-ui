@@ -11,7 +11,7 @@ AGENTS.md (imported above) is managed by `next dev`; project rules go in this fi
 - `npm run dev`, then open http://127.0.0.1:3000
 - `npx tsc --noEmit`: must pass before you call work done
 - `npx eslint <changed files>`: add no new errors; older files already have some
-- `node lib/pins.check.mjs`: run after changing the duplicate or row rules in `lib/pinData.ts`
+- `node lib/pins.check.mjs`: run after changing `lib/pinData.ts`, `lib/discover.ts` or `lib/mapLayout.ts`
 - `npm run build`: run before merging to `main`. There is no test suite.
 
 ## Map
@@ -32,6 +32,7 @@ Shared state and data:
 
 - `lib/store.ts`: small store used by `pinStore`, `trip`, `audio`, `spotify` and `notice`. `lib/audio.ts` owns the only audio element
 - `lib/pins.ts`: reads `pins` from Supabase. `lib/pinData.ts`: row normalization, duplicate rules, photo credits, iTunes lookup for missing artwork or audio. Lore and verse timings live in the Supabase `pins` table, not in code
+- `lib/mapLayout.ts`: keeps numbered map markers from covering each other
 - `lib/routing.ts`: distance, taste scoring, itinerary engine, GPS request, Google Maps URLs
 - `lib/types.ts`: shared interfaces and constants
 - `app/api/spotify/*/route.ts`: `login`, `callback`, `profile-taste`, `playlist-tracks`, `export-playlist`
@@ -41,6 +42,10 @@ Shared state and data:
 - `lib/supabaseAdmin.ts`: service role client, server only
 - `utils/supabase.js`: the browser client. It can only read `pins`
 - `supabase/migrations/`: SQL that Anirudh runs by hand in the Supabase SQL Editor
+
+## Design
+
+Read `DESIGN.md` before any UI change and keep to its colours, type and component rules.
 
 ## Non-negotiable rules
 

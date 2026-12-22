@@ -10,10 +10,13 @@ import FeaturedLandmark from './FeaturedLandmark';
 import PinCard from './PinCard';
 import PinPicture from './PinPicture';
 import SearchPill from './SearchPill';
-import SpotifyButton from './SpotifyButton';
+import SpotifyButton, { PickArtistsLink } from './SpotifyButton';
 import TrailCard from './TrailCard';
 
 const CIRCLES = 4;
+const CITY_PILLS = 8;
+
+const HERO_ACTION = 'btn-line min-h-14 whitespace-nowrap xl:min-h-20 xl:rounded-[40px] xl:px-6';
 
 /** Drawn on the server from cached pins, then kept current by Realtime. */
 export default function HomeView({ initial }: { initial: HomeData }) {
@@ -31,9 +34,12 @@ export default function HomeView({ initial }: { initial: HomeData }) {
             Studios, streets and stages from real songs. Read the story, play 30 seconds, then plan the walk.
           </p>
         </div>
-        <div className="flex flex-col gap-4 lg:order-last lg:col-span-2 lg:flex-row lg:gap-5">
+        <div className="flex flex-col gap-4 lg:order-last lg:col-span-2 xl:flex-row xl:gap-3">
           <SearchPill cities={home.cities} artists={home.artists} />
-          <SpotifyButton className="btn-line min-h-14 whitespace-nowrap lg:min-h-20 lg:rounded-[40px] lg:px-8" />
+          <div className="flex flex-col gap-3 sm:flex-row sm:*:flex-1 xl:*:flex-none">
+            <SpotifyButton className={HERO_ACTION} />
+            <PickArtistsLink className={HERO_ACTION} />
+          </div>
         </div>
         {0 < home.featured.length && <FeaturedLandmark pins={home.featured} />}
       </section>
@@ -58,7 +64,7 @@ export default function HomeView({ initial }: { initial: HomeData }) {
           </ul>
           {CIRCLES < home.cities.length && (
             <ul className="mt-9 flex flex-wrap gap-3 md:justify-center">
-              {home.cities.slice(CIRCLES, CIRCLES + 24).map((city) => (
+              {home.cities.slice(CIRCLES, CIRCLES + CITY_PILLS).map((city) => (
                 <li key={city.name}>
                   <Link
                     href={cityHref(city.name)}
@@ -68,6 +74,11 @@ export default function HomeView({ initial }: { initial: HomeData }) {
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link href="/explore" className="flex min-h-11 items-center px-2 font-semibold text-plaque underline underline-offset-4">
+                  See all cities
+                </Link>
+              </li>
             </ul>
           )}
         </section>
@@ -115,14 +126,17 @@ function PersonalTrail({ artists }: { artists: string[] }) {
   return (
     <div className="flex flex-col items-start justify-between gap-6 rounded-[28px] bg-plaque p-7 text-white md:flex-row md:items-center md:p-10 lg:col-span-2">
       <div>
-        <h3 className="title text-[28px] leading-[34px]">A trail from your own top artists</h3>
+        <h3 className="title text-[28px] leading-[34px]">A trail around your own music</h3>
         <p className="mt-2 max-w-[52ch] leading-6">
           {0 < onMap.length
             ? `You listen to ${onMap.slice(0, 3).join(', ')}. We can plan the stops around them.`
-            : 'Pick a playlist or your most played artists, say how long you have, and get a route.'}
+            : 'Use your Spotify playlists, or pick your favorite artists here. Say how long you have, and get a route.'}
         </p>
       </div>
-      <SpotifyButton className="bg-white text-plaque hover:bg-mist" />
+      <div className="flex flex-none flex-wrap gap-3">
+        <SpotifyButton className="bg-white text-plaque hover:bg-mist" />
+        <PickArtistsLink className="border-[1.5px] border-white hover:bg-plaque-dark" />
+      </div>
     </div>
   );
 }

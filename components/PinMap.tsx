@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GeoJSONSource, Map as MapboxInstance } from 'mapbox-gl';
 import MapboxMap, { Layer, Marker, NavigationControl, Source } from 'react-map-gl/mapbox';
 import type { LayerProps, MapMouseEvent, MapRef } from 'react-map-gl/mapbox';
+import { separateMarkers } from '../lib/mapLayout';
 import type { NormalizedPin } from '../lib/types';
 import PinPicture from './PinPicture';
 
@@ -27,7 +28,8 @@ function getHit(event: MapMouseEvent): MapHit | undefined {
 
 const CLUSTER_MAX_ZOOM = 14;
 const CLUSTER_RADIUS_PX = 42;
-const MAX_ZOOM_TO_FIT = 14.5;
+/** More room on the right, where the zoom buttons sit. Clusters reach 30px past their centre. */
+const FIT = { padding: { top: 64, bottom: 64, left: 56, right: 88 }, maxZoom: 14.5 };
 
 // Unpicked pins stay quiet so that the one you point at stands out.
 const CLUSTERS: LayerProps = {
@@ -82,6 +84,13 @@ const ROUTE_LINE: LayerProps = {
   type: 'line',
   layout: { 'line-cap': 'round', 'line-join': 'round' },
   paint: { 'line-color': PLAQUE, 'line-width': 3 },
+};
+
+/** Marks the exact spot of a stop whose number had to move aside. */
+const ROUTE_STOPS: LayerProps = {
+  id: 'route-stops',
+  type: 'circle',
+  paint: { 'circle-radius': 4, 'circle-color': PLAQUE, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff' },
 };
 
 /** Mapbox Light with blue water, faint parks and quiet roads. */
@@ -166,8 +175,12 @@ export default function PinMap({
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOverPin, setIsOverPin] = useState(false);
+  const [zoom, setZoom] = useState(12);
+  /** Once the visitor moves the map, resizing leaves it where they put it. */
+  const hasMoved = useRef(false);
 
   const spread = useMemo(() => spreadPins(pins), [pins]);
+  const offsets = useMemo(() => (isRoute ? separateMarkers(pins, zoom) : []), [isRoute, pins, zoom]);
   const active = spread.find(({ pin }) => pin.id === activeId);
 
   const pinData = useMemo(
@@ -185,19 +198,19 @@ export default function PinMap({
     () => ({
       type: 'Feature' as const,
       properties: {},
-      geometry: { type: 'LineString' as const, coordinates: spread.map(({ lng, lat }) => [lng, lat]) },
+      geometry: { type: 'LineString' as const, coordinates: pins.map(({ lng, lat }) => [lng, lat]) },
     }),
-    [spread]
+    [pins]
   );
 
-  const fitOptions = { padding: 64, maxZoom: MAX_ZOOM_TO_FIT };
   // The order of stops does not move the camera, only which stops there are.
   const shownIds = pins.map((pin) => pin.id).sort().join();
   const fittedIds = useRef(shownIds);
   useEffect(() => {
     if (fittedIds.current === shownIds || pins.length === 0) return;
     fittedIds.current = shownIds;
-    mapRef.current?.fitBounds(getBounds(pins), { padding: 64, maxZoom: MAX_ZOOM_TO_FIT, duration: 900 });
+    hasMoved.current = false;
+    mapRef.current?.fitBounds(getBounds(pins), { ...FIT, duration: 900 });
   }, [shownIds, pins]);
 
   function handleClick(event: MapMouseEvent) {
@@ -206,6 +219,7 @@ export default function PinMap({
       onSelect?.(hit?.properties?.pinId ?? null);
       return;
     }
+    hasMoved.current = true;
     const source = mapRef.current?.getSource('pins') as GeoJSONSource | undefined;
     source?.getClusterExpansionZoom(hit.properties.cluster_id, (failure, zoom) => {
       mapRef.current?.easeTo({
@@ -238,7 +252,7 @@ export default function PinMap({
         initialViewState={
           pins.length === 0
             ? { longitude: -30, latitude: 40, zoom: 1.5 }
-            : { bounds: getBounds(pins), fitBoundsOptions: fitOptions }
+            : { bounds: getBounds(pins), fitBoundsOptions: FIT }
         }
         mapboxAccessToken={process.env.NEXT_PUBLIC_MAPBOX_TOKEN}
         mapStyle="mapbox://styles/mapbox/light-v11"
@@ -249,11 +263,25 @@ export default function PinMap({
         cursor={isOverPin ? 'pointer' : 'grab'}
         onLoad={(event) => {
           paintMap(event.target);
+          setZoom(event.target.getZoom());
           setIsReady(true);
         }}
         onError={(event) => {
           // A single missing tile is not worth an error message. A map that never starts is.
           if (!isReady) setError(`The map could not load: ${event.error.message}. Reload the page to try again.`);
+        }}
+        onZoom={isRoute ? (event) => setZoom(event.viewState.zoom) : undefined}
+        onDragStart={() => {
+          hasMoved.current = true;
+        }}
+        onZoomStart={(event) => {
+          // Only a person's zoom carries the event that caused it. Our own framing does not.
+          if ('originalEvent' in event && event.originalEvent) hasMoved.current = true;
+        }}
+        onResize={(event) => {
+          // A narrower map would otherwise keep its zoom and cut off whatever is at the edges.
+          const isShown = 0 < event.target.getContainer().clientWidth;
+          if (isShown && !hasMoved.current && 0 < pins.length) event.target.fitBounds(getBounds(pins), { ...FIT, duration: 0 });
         }}
         onClick={handleClick}
         onMouseMove={handleMove}
@@ -265,6 +293,7 @@ export default function PinMap({
           <Source id="route" type="geojson" data={routeData}>
             <Layer {...ROUTE_CASING} />
             <Layer {...ROUTE_LINE} />
+            <Layer {...ROUTE_STOPS} />
           </Source>
         ) : (
           <Source
@@ -283,8 +312,14 @@ export default function PinMap({
         )}
 
         {isRoute &&
-          spread.map(({ pin, lng, lat }, index) => (
-            <Marker key={pin.id} longitude={lng} latitude={lat} style={{ zIndex: pin.id === activeId ? 2 : 1 }}>
+          pins.map((pin, index) => (
+            <Marker
+              key={pin.id}
+              longitude={pin.lng}
+              latitude={pin.lat}
+              offset={offsets[index]}
+              style={{ zIndex: pin.id === activeId ? 2 : 1 }}
+            >
               <button
                 type="button"
                 aria-label={`Stop ${index + 1}, ${pin.name}`}
